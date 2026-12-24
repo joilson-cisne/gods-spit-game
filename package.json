@@ -1,0 +1,32 @@
+{
+  "name": "gods-spit-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Gods Spit: um runner vertical para navegador. Deus cospe, você é a gota.",
+  "author": "Joilson Cisne",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "playtest": "tsx tools/playtest.ts"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "jsdom": "^31.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joilson-cisne/gods-spit-game.git"
+  },
+  "homepage": "https://joilson-cisne.github.io/gods-spit-game/"
+}
