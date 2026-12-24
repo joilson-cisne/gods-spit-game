@@ -1,9 +1,10 @@
 import { WORLD_H, START_ALTITUDE_M } from '../config';
 
 export type Zone = 'alto' | 'meio' | 'cidade';
+export type Kind = 'aviao' | 'passaro' | 'pessoa';
 
 /** Onde começa cada faixa de altitude, em fração da queda. */
-export const ZONES = { meio: 0.32, cidade: 0.7 };
+export const ZONES = { meio: 0.32, cidade: 0.72 };
 
 export function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -28,25 +29,27 @@ export function zoneAt(p: number): Zone {
   return 'alto';
 }
 
-/** Velocidade de queda em px/s. Fica um pouco mais rápida perto do chão. */
-export function fallSpeed(p: number): number {
-  return lerp(240, 340, p);
+/** Segundos entre uma fileira de obstáculos e a próxima. Diminui ao longo da queda. */
+export function rowInterval(p: number): number {
+  return lerp(1.3, 0.72, p);
 }
 
-/** Segundos entre um obstáculo e outro. Diminui ao longo da queda. */
-export function obstacleInterval(p: number): number {
-  return lerp(1.45, 0.5, p);
+/** Quantas lanes uma fileira bloqueia: nunca todas. */
+export function blockedCount(p: number, lanes: number, rnd: number): number {
+  const f = lerp(0.3, 0.6, p);
+  return Math.max(1, Math.min(lanes - 1, Math.round(lanes * f + (rnd - 0.5))));
 }
 
-/** Segundos entre nuvens. Quase não há nuvem na cidade. */
-export function cloudInterval(p: number): number {
-  return zoneAt(p) === 'cidade' ? 6 : lerp(1.7, 3, p / ZONES.cidade);
+/** Chance de aparecer uma nuvem entre duas fileiras. */
+export function cloudChance(p: number): number {
+  const z = zoneAt(p);
+  return z === 'alto' ? 0.7 : z === 'meio' ? 0.55 : 0.2;
 }
 
-/** Que obstáculo aparece em cada faixa (rnd em [0,1)). */
-export function obstacleKind(p: number, rnd: number): 'aviao' | 'passaro' | 'pessoa' {
+/** Tipo da fileira em cada faixa (rnd em [0,1)). */
+export function rowKind(p: number, rnd: number): Kind {
   const zone = zoneAt(p);
-  if (zone === 'alto') return rnd < 0.85 ? 'aviao' : 'passaro';
+  if (zone === 'alto') return rnd < 0.55 ? 'aviao' : 'passaro';
   if (zone === 'meio') return rnd < 0.85 ? 'passaro' : 'aviao';
   return rnd < 0.7 ? 'pessoa' : 'passaro';
 }

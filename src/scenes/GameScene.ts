@@ -1,69 +1,79 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
-import { COLORS, DROP_SCREEN_Y, GAME_H, GAME_W, GROUND_H, WORLD_H } from '../config';
+import { COLORS, DROP_SCREEN_Y, GAME_H, GAME_W, GROUND_H, LANES, LANE_W, WORLD_H } from '../config';
 import { DROP_TEX_R } from '../art/textures';
-import { type Building, type City, corridorAt, generateCity, roofCrossed } from '../logic/city';
+import { type City, generateCity, gridRowAtOrBelow, hasWindow, windowRows } from '../logic/city';
 import { circleCircle, circleRect } from '../logic/collision';
-import {
-  altitudeMeters,
-  cloudInterval,
-  fallSpeed,
-  obstacleInterval,
-  obstacleKind,
-  progressAt,
-  zoneAt,
-} from '../logic/difficulty';
-import { DROP, absorb, applyHit, evaporate, isDry, lateralSpeed, radiusFor } from '../logic/drop';
-import { TARGET_RADIUS, computeScore } from '../logic/scoring';
+import { altitudeMeters, cloudChance, progressAt, rowInterval, rowKind, zoneAt } from '../logic/difficulty';
+import { DROP, absorb, applyHit, evaporate, isDry, radiusFor } from '../logic/drop';
+import { LaneMover, laneAt, laneX } from '../logic/lanes';
+import { makeRow } from '../logic/pattern';
+import { PHYS, knock, stepFall } from '../logic/physics';
+import { computeScore } from '../logic/scoring';
 import { FONT } from '../ui/button';
 import type { GameOverData } from './GameOverScene';
 
 /** Y (mundo) da boca de Deus, de onde sai a cusparada. */
 const GOD_MOUTH_Y = -420;
 
+/** A janela acende quando a gota está a este tempo de chegar nela. */
+export const WINDOW_WARN_LEAD = 1.15;
+/** Depois de acender, a pessoa aparece após este tempo. */
+export const WINDOW_WARN_TIME = 0.45;
+
 type Phase = 'abertura' | 'queda' | 'fim';
 
-type Kind = 'aviao' | 'passaro' | 'pessoa';
-
 interface Obstacle {
-  kind: Kind;
+  kind: 'aviao' | 'passaro';
   sprite: Phaser.GameObjects.Image;
   vx: number;
+  lane: number;
   baseY: number;
   t: number;
   hit: boolean;
-  /** Para pessoas: borda da parede de onde ela sai. */
-  wallX?: number;
-  side?: 'esq' | 'dir';
-  window?: Phaser.GameObjects.Rectangle;
 }
 
 interface Cloud {
   sprite: Phaser.GameObjects.Image;
   water: number;
   maxWater: number;
+  lane: number;
 }
+
+/** Janela que vai acender e mostrar uma pessoa quando a gota se aproximar. */
+interface ArmedWindow {
+  lane: number;
+  y: number;
+  state: 'escura' | 'acesa' | 'pessoa';
+  timer: number;
+  lit: Phaser.GameObjects.Image;
+  person: Phaser.GameObjects.Image;
+  hit: boolean;
+}
+
+const ALL_LANES = Array.from({ length: LANES }, (_, i) => i);
 
 export class GameScene extends Phaser.Scene {
   private city!: City;
   private dropSprite!: Phaser.GameObjects.Image;
+  private mover!: LaneMover;
   private dropX = GAME_W / 2;
   private dropY = 0;
-  private vx = 0;
   private vy = 0;
   private size = DROP.startSize;
   private invulnerable = 0;
+  private knockX = 0;
   private obstacles: Obstacle[] = [];
   private clouds: Cloud[] = [];
-  private obstacleTimer = 1;
-  private cloudTimer = 0.2;
+  private windows: ArmedWindow[] = [];
+  private nextRowY = 900;
+  private prevFree: number[] = ALL_LANES;
   private phase: Phase = 'abertura';
-  private elapsed = 0;
   private god!: Phaser.GameObjects.Image;
 
-  private keys!: Record<'LEFT' | 'RIGHT' | 'A' | 'D', Phaser.Input.Keyboard.Key>;
   private hudSize!: Phaser.GameObjects.Graphics;
   private hudAltitude!: Phaser.GameObjects.Text;
+  private hudSpeed!: Phaser.GameObjects.Text;
   private targetMarker!: Phaser.GameObjects.Triangle;
   private splash!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -79,29 +89,29 @@ export class GameScene extends Phaser.Scene {
     this.resetState();
     this.city = generateCity();
 
-    this.drawCity(this.city.buildings);
+    this.drawStars();
+    this.drawCity();
     this.drawGround();
-    this.prefillClouds();
+    this.drawLaneGuides();
 
     this.dropSprite = this.add.image(this.dropX, this.dropY, 'drop').setOrigin(0.5, 44 / 76).setDepth(20).setVisible(false);
     this.createOpening();
 
     this.splash = this.add
       .particles(0, 0, 'splash', {
-        speed: { min: 80, max: 260 },
-        angle: { min: 200, max: 340 },
-        gravityY: 600,
-        lifespan: 700,
+        speed: { min: 80, max: 280 },
+        angle: { min: 0, max: 360 },
+        gravityY: 500,
+        lifespan: 650,
         scale: { start: 0.9, end: 0.2 },
         alpha: { start: 1, end: 0 },
         emitting: false,
       })
       .setDepth(25);
-
     this.trail = this.add
       .particles(0, 0, 'splash', {
-        frequency: 45,
-        lifespan: 450,
+        frequency: 40,
+        lifespan: 420,
         speed: { min: 5, max: 30 },
         scale: { start: 0.45, end: 0 },
         alpha: { start: 0.7, end: 0 },
@@ -116,43 +126,50 @@ export class GameScene extends Phaser.Scene {
       y: Phaser.Math.Between(0, GAME_H),
       len: Phaser.Math.Between(30, 90),
     }));
-    this.drawStars();
     this.events.once('shutdown', () => sound.stopMusic());
 
-    this.keys = this.input.keyboard!.addKeys('LEFT,RIGHT,A,D') as GameScene['keys'];
-    this.input.keyboard!.on('keydown-ESC', () => {
+    const kb = this.input.keyboard!;
+    kb.on('keydown-LEFT', () => this.press(-1));
+    kb.on('keydown-A', () => this.press(-1));
+    kb.on('keydown-RIGHT', () => this.press(1));
+    kb.on('keydown-D', () => this.press(1));
+    kb.on('keydown-ESC', () => {
       this.scene.stop('gameover');
       this.scene.start('menu');
     });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.press(p.x < GAME_W / 2 ? -1 : 1));
+
     this.createHud();
     this.updateCamera();
   }
 
   private resetState(): void {
-    this.dropX = GAME_W / 2;
+    this.mover = new LaneMover(Math.floor(LANES / 2));
+    this.dropX = this.mover.x;
     this.dropY = GOD_MOUTH_Y;
-    this.vx = 0;
     this.vy = 0;
     this.size = DROP.startSize;
     this.invulnerable = 0;
+    this.knockX = 0;
     this.obstacles = [];
     this.clouds = [];
-    this.lastZone = 'alto';
-    this.obstacleTimer = 1.2;
-    this.cloudTimer = 0.2;
+    this.windows = [];
+    this.nextRowY = 900;
+    this.prevFree = ALL_LANES;
     this.phase = 'abertura';
-    this.elapsed = 0;
+    this.lastZone = 'alto';
+  }
+
+  private press(dir: -1 | 1): void {
+    if (this.phase !== 'queda') return;
+    this.mover.press(dir, this.size);
   }
 
   // ---------- abertura ----------
 
   /** Deus enche as bochechas, cospe para cima, a gota sobe, para e começa a cair. */
   private createOpening(): void {
-    this.god = this.add
-      .image(GAME_W / 2, GOD_MOUTH_Y, 'god')
-      .setOrigin(0.5, 184 / 270)
-      .setDepth(8);
-    // cama de nuvens na frente da barba
+    this.god = this.add.image(GAME_W / 2, GOD_MOUTH_Y, 'god').setOrigin(0.5, 184 / 270).setDepth(8);
     for (let i = 0; i < 5; i++) {
       this.add
         .image(-20 + i * 130, GOD_MOUTH_Y + 115 + (i % 2) * 22, 'cloud')
@@ -181,7 +198,7 @@ export class GameScene extends Phaser.Scene {
         onComplete: () => {
           this.time.delayedCall(350, () => {
             this.phase = 'queda';
-            this.vy = 0;
+            this.vy = PHYS.startSpeed * 0.5;
             this.trail.start();
             sound.startMusic();
           });
@@ -193,7 +210,6 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- cenário ----------
 
-  /** Estrelas fracas no alto, onde o céu é mais escuro. */
   private drawStars(): void {
     const g = this.add.graphics().setDepth(1);
     for (let i = 0; i < 90; i++) {
@@ -204,9 +220,79 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Fachadas de frente: um prédio por lane, janelas grandes no centro da lane. */
+  private drawCity(): void {
+    const g = this.add.graphics().setDepth(3);
+    for (const b of this.city.buildings) {
+      const dark = Phaser.Display.Color.ValueToColor(b.color).darken(22).color;
+      g.fillStyle(b.color, 1);
+      g.fillRect(b.x, b.roofY, b.w, WORLD_H - b.roofY);
+      // cornija e antena
+      g.fillStyle(dark, 1);
+      g.fillRect(b.x, b.roofY - 10, b.w, 12);
+      g.fillRect(b.x + b.w * 0.7, b.roofY - 60, 4, 52);
+      g.fillCircle(b.x + b.w * 0.7 + 2, b.roofY - 62, 5);
+      // separação entre prédios
+      g.fillStyle(0x000000, 0.18);
+      g.fillRect(b.x, b.roofY, 3, WORLD_H - b.roofY);
+      // janelas pequenas de enfeite nas laterais (nunca têm gente)
+      g.fillStyle(0x2a3550, 0.35);
+      for (let y = b.roofY + 30; y < WORLD_H - 40; y += 42) {
+        g.fillRect(b.x + 10, y, 14, 24);
+        g.fillRect(b.x + b.w - 24, y, 14, 24);
+      }
+      // janelas grandes, alinhadas à lane: é nelas que as pessoas aparecem
+      const cx = laneX(b.lane);
+      for (const y of windowRows(b)) {
+        g.fillStyle(dark, 1);
+        g.fillRect(cx - 30, y - 37, 60, 76);
+        g.fillStyle(0x2a3550, 1);
+        g.fillRect(cx - 26, y - 33, 52, 62);
+        g.fillStyle(0x3d4d70, 1);
+        g.fillRect(cx - 1, y - 33, 2, 62);
+      }
+    }
+  }
+
+  private drawGround(): void {
+    const g = this.add.graphics().setDepth(6);
+    g.fillStyle(COLORS.street, 1);
+    g.fillRect(0, WORLD_H, GAME_W, GROUND_H);
+    g.fillStyle(0xffffff, 0.5);
+    for (let i = 1; i < LANES; i++) {
+      for (let y = WORLD_H + 8; y < WORLD_H + GROUND_H; y += 26) g.fillRect(i * LANE_W - 2, y, 4, 14);
+    }
+    const tx = laneX(this.city.targetLane);
+    const ty = WORLD_H + 26;
+    const r = Math.min(70, LANE_W * 0.45);
+    const rings: [number, number][] = [
+      [1, 0xd23b3b],
+      [0.75, 0xffffff],
+      [0.5, 0xd23b3b],
+      [0.25, 0xffffff],
+    ];
+    for (const [f, color] of rings) {
+      g.fillStyle(color, 1);
+      g.fillEllipse(tx, ty, r * 2 * f, 34 * f);
+    }
+    g.fillStyle(0x333333, 1);
+    g.fillRect(tx - 1.5, ty - 70, 3, 70);
+    g.fillStyle(0xffd23b, 1);
+    g.fillTriangle(tx + 1.5, ty - 70, tx + 30, ty - 60, tx + 1.5, ty - 50);
+  }
+
+  /** Linhas bem leves marcando as lanes. */
+  private drawLaneGuides(): void {
+    const g = this.add.graphics().setScrollFactor(0).setDepth(2);
+    g.fillStyle(0xffffff, 0.07);
+    for (let i = 1; i < LANES; i++) {
+      for (let y = 0; y < GAME_H; y += 36) g.fillRect(i * LANE_W - 1, y, 2, 18);
+    }
+  }
+
   private announce(text: string): void {
     const t = this.add
-      .text(GAME_W / 2, GAME_H * 0.58, text, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', fontStyle: 'bold', align: 'center' })
+      .text(GAME_W / 2, GAME_H * 0.6, text, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', fontStyle: 'bold', align: 'center' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(110)
@@ -218,10 +304,9 @@ export class GameScene extends Phaser.Scene {
   private updateSpeedLines(dt: number): void {
     const g = this.speedLines;
     g.clear();
-    const speed = this.vy * 1.6;
-    g.lineStyle(2, 0xffffff, Math.min(0.25, this.vy / 1400));
+    g.lineStyle(2, 0xffffff, Math.min(0.3, this.vy / 1500));
     for (const l of this.lines) {
-      l.y -= speed * dt;
+      l.y -= this.vy * 1.6 * dt;
       if (l.y + l.len < 0) {
         l.y = GAME_H + Phaser.Math.Between(0, 200);
         l.x = Phaser.Math.Between(0, GAME_W);
@@ -230,69 +315,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private drawCity(buildings: Building[]): void {
-    const g = this.add.graphics().setDepth(5);
-    for (const b of buildings) {
-      const h = WORLD_H - b.roofY;
-      g.fillStyle(b.color, 1);
-      g.fillRect(b.x, b.roofY, b.w, h);
-      // borda do telhado
-      g.fillStyle(Phaser.Display.Color.ValueToColor(b.color).darken(25).color, 1);
-      g.fillRect(b.x - 2, b.roofY - 6, b.w + 4, 8);
-      // sombra da fachada que dá para a rua
-      g.fillStyle(0x000000, 0.12);
-      if (b.side === 'esq') g.fillRect(b.x + b.w - 5, b.roofY, 5, h);
-      else g.fillRect(b.x, b.roofY, 5, h);
-      // janelas
-      g.fillStyle(0x2a3550, 0.55);
-      const cols = Math.max(1, Math.floor((b.w - 8) / 14));
-      const gap = (b.w - cols * 9) / (cols + 1);
-      for (let y = b.roofY + 18; y < WORLD_H - 20; y += 36) {
-        for (let c = 0; c < cols; c++) g.fillRect(b.x + gap + c * (9 + gap), y, 9, 14);
-      }
-    }
-  }
-
-  private drawGround(): void {
-    const { left, right } = corridorAt(this.city.buildings, WORLD_H);
-    const g = this.add.graphics().setDepth(6);
-    g.fillStyle(COLORS.ground, 1);
-    g.fillRect(0, WORLD_H, GAME_W, GROUND_H);
-    g.fillStyle(COLORS.street, 1);
-    g.fillRect(left, WORLD_H, right - left, GROUND_H);
-    g.fillStyle(0xffffff, 0.5);
-    for (let x = left + 10; x < right - 20; x += 40) g.fillRect(x, WORLD_H + 70, 22, 4);
-
-    const tx = this.city.targetX;
-    const ty = WORLD_H + 22;
-    const rings: [number, number][] = [
-      [1, 0xd23b3b],
-      [0.78, 0xffffff],
-      [0.55, 0xd23b3b],
-      [0.34, 0xffffff],
-      [0.2, 0xd23b3b],
-    ];
-    for (const [f, color] of rings) {
-      g.fillStyle(color, 1);
-      g.fillEllipse(tx, ty, TARGET_RADIUS * 2 * f, 34 * f);
-    }
-    // bandeirinha para ver o alvo de longe
-    g.fillStyle(0x333333, 1);
-    g.fillRect(tx - 1.5, ty - 70, 3, 70);
-    g.fillStyle(0xffd23b, 1);
-    g.fillTriangle(tx + 1.5, ty - 70, tx + 30, ty - 60, tx + 1.5, ty - 50);
-  }
-
-  private prefillClouds(): void {
-    for (let y = 200; y < GAME_H; y += 240) this.spawnCloud(y);
-  }
-
   // ---------- HUD ----------
 
   private createHud(): void {
     this.hudSize = this.add.graphics().setScrollFactor(0).setDepth(100);
+    const style = { fontFamily: FONT, color: '#ffffff', fontStyle: 'bold' };
     this.hudAltitude = this.add
-      .text(GAME_W - 16, 16, '', { fontFamily: 'system-ui, sans-serif', fontSize: '20px', color: '#ffffff', fontStyle: 'bold' })
+      .text(GAME_W - 16, 14, '', { ...style, fontSize: '20px' })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(100)
+      .setShadow(0, 2, '#00000088', 3);
+    this.hudSpeed = this.add
+      .text(GAME_W - 16, 40, '', { ...style, fontSize: '15px' })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(100)
@@ -317,23 +352,9 @@ export class GameScene extends Phaser.Scene {
     g.fillCircle(14, 27, 9);
     g.fillStyle(COLORS.drop, 1);
     g.fillCircle(14, 27, 6);
-
     this.hudAltitude.setText(`${altitudeMeters(this.dropY)} m`);
-    this.targetMarker.x = this.city.targetX - 10;
-  }
-
-  // ---------- entrada ----------
-
-  private inputDirection(): number {
-    let dir = 0;
-    if (this.keys.LEFT.isDown || this.keys.A.isDown) dir -= 1;
-    if (this.keys.RIGHT.isDown || this.keys.D.isDown) dir += 1;
-    let touch = 0;
-    for (const p of this.input.manager.pointers) {
-      if (!p.isDown) continue;
-      touch += p.x < GAME_W / 2 ? -1 : 1;
-    }
-    return Phaser.Math.Clamp(dir + Math.sign(touch), -1, 1);
+    this.hudSpeed.setText(this.phase === 'queda' ? `${Math.round(this.vy * 0.2)} km/h` : '');
+    this.targetMarker.x = laneX(this.city.targetLane) - 10;
   }
 
   // ---------- loop ----------
@@ -347,35 +368,20 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const dt = Math.min(deltaMs / 1000, 0.05);
-    this.elapsed += dt;
     const p = progressAt(this.dropY);
 
-    // queda
-    this.vy = Math.min(fallSpeed(p), this.vy + 500 * dt);
-    const prevY = this.dropY;
-    this.dropY += this.vy * dt;
-
-    // lados
-    const target = this.inputDirection() * lateralSpeed(this.size);
-    this.vx += (target - this.vx) * Math.min(1, dt * 12);
-    this.dropX += this.vx * dt;
-
     const r = radiusFor(this.size);
+    const inCloud = this.updateClouds(dt, r);
+    this.vy = stepFall(this.vy, dt, inCloud);
+    this.dropY += this.vy * dt;
+    this.dropX = this.mover.update(dt, this.size);
     this.invulnerable = Math.max(0, this.invulnerable - dt);
-
-    // telhados e paredes
-    const roof = roofCrossed(this.city.buildings, this.dropX, prevY + r, this.dropY + r);
-    if (roof) {
-      this.dropX = roof.side === 'esq' ? roof.x + roof.w + r + 2 : roof.x - r - 2;
-      this.takeHit();
-    }
-    const { left, right } = corridorAt(this.city.buildings, this.dropY + r);
-    this.dropX = Phaser.Math.Clamp(this.dropX, left + r, right - r);
+    this.knockX *= Math.max(0, 1 - dt * 12);
 
     this.size = evaporate(this.size, dt);
-    this.updateClouds(dt, r);
     this.updateObstacles(dt, r);
-    this.spawn(dt, p);
+    this.updateWindows(dt, r);
+    this.spawnAhead();
     this.updateCamera();
     this.updateDropVisual();
     this.updateHud();
@@ -384,7 +390,7 @@ export class GameScene extends Phaser.Scene {
     const zone = zoneAt(p);
     if (zone !== this.lastZone) {
       this.lastZone = zone;
-      this.announce(zone === 'meio' ? 'Cuidado com os pássaros!' : 'Cidade à vista!\nMire no alvo');
+      this.announce(zone === 'meio' ? 'Cuidado com os pássaros!' : 'Cidade à vista!\nJanela acesa: alguém vai aparecer');
     }
 
     if (isDry(this.size)) {
@@ -406,19 +412,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateCamera(): void {
-    const cam = this.cameras.main;
     const maxScroll = WORLD_H + GROUND_H - GAME_H;
-    cam.scrollY = Math.min(this.dropY - GAME_H * DROP_SCREEN_Y, maxScroll);
+    this.cameras.main.scrollY = Math.min(this.dropY - GAME_H * DROP_SCREEN_Y, maxScroll);
   }
 
   private updateDropVisual(): void {
     const r = radiusFor(this.size);
     const s = r / DROP_TEX_R;
-    const stretch = 1 + Math.min(0.15, this.vy / 3000);
+    const stretch = 1 + Math.min(0.25, this.vy / 2200);
+    const tilt = this.mover.moving ? (this.mover.x < laneX(this.mover.lane) ? 0.25 : -0.25) : 0;
     this.dropSprite
-      .setPosition(this.dropX, this.dropY)
+      .setPosition(this.dropX + this.knockX, this.dropY)
       .setScale(s / Math.sqrt(stretch), s * stretch)
-      .setRotation(Phaser.Math.Clamp(-this.vx / 1400, -0.3, 0.3));
+      .setRotation(tilt);
     this.dropSprite.setAlpha(this.invulnerable > 0 && Math.floor(this.invulnerable * 12) % 2 === 0 ? 0.35 : 1);
   }
 
@@ -426,30 +432,90 @@ export class GameScene extends Phaser.Scene {
     if (this.invulnerable > 0) return;
     this.size = applyHit(this.size);
     this.invulnerable = DROP.invulnerableSec;
+    this.vy = knock(this.vy);
+    this.knockX = (Math.random() < 0.5 ? -1 : 1) * 16;
     sound.hit();
+    this.cameras.main.shake(160, 0.012);
+    this.splash.explode(14, this.dropX, this.dropY);
     this.dropSprite.setTint(0xff9a9a);
     this.time.delayedCall(180, () => this.dropSprite.clearTint());
-    this.cameras.main.shake(140, 0.008);
-    this.splash.explode(8, this.dropX, this.dropY);
   }
 
-  // ---------- nuvens ----------
+  // ---------- geração por fileiras ----------
 
-  private spawnCloud(y: number): void {
-    const scale = Phaser.Math.FloatBetween(0.7, 1.25);
-    const x = Phaser.Math.Between(40, GAME_W - 40);
-    const sprite = this.add.image(x, y, 'cloud').setScale(scale).setDepth(10).setAlpha(0.95);
-    const maxWater = 0.18 * scale + 0.04;
-    this.clouds.push({ sprite, water: maxWater, maxWater });
+  /** Cria fileiras de obstáculos abaixo da tela, sempre com uma lane livre alcançável. */
+  private spawnAhead(): void {
+    const limit = this.cameras.main.scrollY + GAME_H + 80;
+    while (this.nextRowY < limit && this.nextRowY < WORLD_H - 240) {
+      const y0 = this.nextRowY;
+      const p = progressAt(y0);
+      const interval = rowInterval(p);
+      const kind = rowKind(p, Math.random());
+      let y = y0;
+      if (kind === 'aviao') {
+        this.spawnPlane(y);
+        this.prevFree = ALL_LANES;
+      } else {
+        if (kind === 'pessoa') y = gridRowAtOrBelow(y0);
+        const row = makeRow(p, LANES, Math.random, this.prevFree, interval);
+        for (const lane of row.blocked) {
+          if (kind === 'pessoa' && hasWindow(this.city, lane, y)) this.armWindow(lane, y);
+          else this.spawnBird(lane, y);
+        }
+        this.prevFree = row.free;
+      }
+      const vEst = Math.min(PHYS.terminal, Math.max(this.vy, PHYS.startSpeed) + PHYS.gravity * 3);
+      const gap = interval * vEst;
+      if (Math.random() < cloudChance(p) && y + gap / 2 < WORLD_H - 300) {
+        const lane = Math.random() < 0.6 ? Phaser.Utils.Array.GetRandom(this.prevFree) : Phaser.Math.Between(0, LANES - 1);
+        this.spawnCloud(lane, y + gap / 2);
+      }
+      // a próxima fileira conta a partir de onde esta ficou (janelas se alinham à grade)
+      this.nextRowY = y + gap;
+    }
   }
 
-  private updateClouds(dt: number, r: number): void {
+  private spawnCloud(lane: number, y: number): void {
+    const scale = Phaser.Math.FloatBetween(0.75, 1) * (LANE_W / 170);
+    const sprite = this.add.image(laneX(lane), y, 'cloud').setScale(scale).setDepth(10).setAlpha(0.95);
+    const maxWater = 0.2 * scale + 0.06;
+    this.clouds.push({ sprite, water: maxWater, maxWater, lane });
+  }
+
+  private spawnPlane(y: number): void {
+    const fromLeft = Math.random() < 0.5;
+    const speed = Phaser.Math.Between(150, 230);
+    const sprite = this.add
+      .image(fromLeft ? -70 : GAME_W + 70, y, 'plane')
+      .setDepth(15)
+      .setFlipX(!fromLeft);
+    this.obstacles.push({ kind: 'aviao', sprite, vx: fromLeft ? speed : -speed, lane: -1, baseY: y, t: 0, hit: false });
+  }
+
+  private spawnBird(lane: number, y: number): void {
+    const sprite = this.add.image(laneX(lane), y, 'bird0').setDepth(15).setFlipX(Math.random() < 0.5);
+    this.obstacles.push({ kind: 'passaro', sprite, vx: 0, lane, baseY: y, t: Math.random() * 6, hit: false });
+  }
+
+  private armWindow(lane: number, y: number): void {
+    const x = laneX(lane);
+    const lit = this.add.image(x, y - 2, 'window-lit').setDepth(4).setAlpha(0);
+    const person = this.add.image(x, y + 6, 'person-window').setDepth(4.5).setVisible(false);
+    this.windows.push({ lane, y, state: 'escura', timer: 0, lit, person, hit: false });
+  }
+
+  // ---------- atualização ----------
+
+  /** Atualiza as nuvens e devolve se a gota está dentro de alguma. */
+  private updateClouds(dt: number, r: number): boolean {
     const top = this.cameras.main.scrollY - 200;
+    let inside = false;
     for (const c of this.clouds) {
       const s = c.sprite;
       const w = s.displayWidth;
       const h = s.displayHeight;
       if (c.water > 0 && circleRect(this.dropX, this.dropY, r * 0.8, s.x - w * 0.38, s.y - h * 0.2, w * 0.76, h * 0.5)) {
+        inside = true;
         const res = absorb(this.size, c.water, dt);
         if (res.size > this.size) {
           sound.grow();
@@ -465,81 +531,7 @@ export class GameScene extends Phaser.Scene {
       c.sprite.destroy();
       return false;
     });
-  }
-
-  // ---------- obstáculos ----------
-
-  private spawn(dt: number, p: number): void {
-    const cam = this.cameras.main;
-    const spawnY = cam.scrollY + GAME_H + 60;
-    if (spawnY > WORLD_H - 160) return;
-
-    this.cloudTimer -= dt;
-    if (this.cloudTimer <= 0) {
-      this.cloudTimer = cloudInterval(p) * Phaser.Math.FloatBetween(0.7, 1.3);
-      this.spawnCloud(spawnY + 40);
-    }
-
-    this.obstacleTimer -= dt;
-    if (this.obstacleTimer <= 0) {
-      this.obstacleTimer = obstacleInterval(p) * Phaser.Math.FloatBetween(0.75, 1.25);
-      const kind = obstacleKind(p, Math.random());
-      if (kind === 'aviao') this.spawnPlane(spawnY);
-      else if (kind === 'pessoa' && !this.spawnPerson(spawnY)) this.spawnBird(spawnY);
-      else if (kind === 'passaro') this.spawnBird(spawnY);
-    }
-  }
-
-  private spawnPlane(y: number): void {
-    const fromLeft = Math.random() < 0.5;
-    const speed = Phaser.Math.Between(170, 250);
-    const sprite = this.add
-      .image(fromLeft ? -70 : GAME_W + 70, y, 'plane')
-      .setDepth(15)
-      .setFlipX(!fromLeft);
-    this.obstacles.push({ kind: 'aviao', sprite, vx: fromLeft ? speed : -speed, baseY: y, t: 0, hit: false });
-  }
-
-  private spawnBird(y: number): void {
-    const { left, right } = corridorAt(this.city.buildings, y);
-    const x = Phaser.Math.Between(left + 30, right - 30);
-    const speed = Phaser.Math.Between(60, 130) * (Math.random() < 0.5 ? -1 : 1);
-    const sprite = this.add.image(x, y, 'bird0').setDepth(15).setFlipX(speed < 0);
-    this.obstacles.push({ kind: 'passaro', sprite, vx: speed, baseY: y, t: Math.random() * 6, hit: false });
-  }
-
-  /** Pessoa que aparece e some na janela de um prédio. Devolve false se não há prédio nessa altura. */
-  private spawnPerson(y: number): boolean {
-    const { left, right } = corridorAt(this.city.buildings, y - 20);
-    const sides: ('esq' | 'dir')[] = [];
-    if (left > 0) sides.push('esq');
-    if (right < GAME_W) sides.push('dir');
-    if (sides.length === 0) return false;
-    const side = Phaser.Utils.Array.GetRandom(sides);
-    const wallX = side === 'esq' ? left : right;
-    const window = this.add
-      .rectangle(side === 'esq' ? wallX - 7 : wallX + 7, y, 12, 26, 0xffe9a3)
-      .setDepth(7);
-    const hidden = side === 'esq' ? wallX - 58 : wallX + 58;
-    const out = side === 'esq' ? wallX - 6 : wallX + 6;
-    const sprite = this.add
-      .image(hidden, y, 'person')
-      .setOrigin(side === 'esq' ? 0 : 1, 0.5)
-      .setFlipX(side === 'dir')
-      .setDepth(4);
-    this.tweens.add({
-      targets: sprite,
-      x: out,
-      duration: 380,
-      ease: 'Back.Out',
-      hold: 1000,
-      yoyo: true,
-      repeat: -1,
-      repeatDelay: 650,
-      delay: Phaser.Math.Between(0, 500),
-    });
-    this.obstacles.push({ kind: 'pessoa', sprite, vx: 0, baseY: y, t: 0, hit: false, wallX, side, window });
-    return true;
+    return inside;
   }
 
   private updateObstacles(dt: number, r: number): void {
@@ -549,14 +541,9 @@ export class GameScene extends Phaser.Scene {
       const s = o.sprite;
       if (o.kind === 'aviao') {
         s.x += o.vx * dt;
-      } else if (o.kind === 'passaro') {
-        s.x += o.vx * dt;
-        s.y = o.baseY + Math.sin(o.t * 3) * 12;
-        const { left, right } = corridorAt(this.city.buildings, s.y);
-        if ((s.x < left + 20 && o.vx < 0) || (s.x > right - 20 && o.vx > 0)) {
-          o.vx = -o.vx;
-          s.setFlipX(o.vx < 0);
-        }
+      } else {
+        s.x = laneX(o.lane) + Math.sin(o.t * 2.2) * 10;
+        s.y = o.baseY + Math.sin(o.t * 3) * 8;
         s.setTexture(Math.floor(o.t / 0.14) % 2 === 0 ? 'bird0' : 'bird1');
       }
       if (!o.hit && this.collides(o, r)) {
@@ -566,28 +553,48 @@ export class GameScene extends Phaser.Scene {
     }
     this.obstacles = this.obstacles.filter((o) => {
       const gone = o.sprite.y < top || o.sprite.x < -200 || o.sprite.x > GAME_W + 200;
-      if (gone) {
-        o.sprite.destroy();
-        o.window?.destroy();
-      }
+      if (gone) o.sprite.destroy();
       return !gone;
     });
   }
 
   private collides(o: Obstacle, r: number): boolean {
     const s = o.sprite;
-    const x = this.dropX;
-    const y = this.dropY;
-    if (o.kind === 'aviao') return circleRect(x, y, r * 0.85, s.x - 52, s.y - 10, 104, 20);
-    if (o.kind === 'passaro') return circleCircle(x, y, r * 0.85, s.x, s.y, 13);
-    // pessoa: só a parte que já saiu da parede
-    const wall = o.wallX!;
-    if (o.side === 'esq') {
-      const reach = s.x + 54 - wall;
-      return reach > 14 && circleRect(x, y, r * 0.85, wall, s.y - 14, reach, 28);
+    if (o.kind === 'aviao') return circleRect(this.dropX, this.dropY, r * 0.85, s.x - 52, s.y - 10, 104, 20);
+    return circleCircle(this.dropX, this.dropY, r * 0.85, s.x, s.y, 14);
+  }
+
+  /** A janela acende quando a gota chega perto, e a pessoa aparece logo depois. */
+  private updateWindows(dt: number, r: number): void {
+    const top = this.cameras.main.scrollY - 200;
+    for (const w of this.windows) {
+      const timeToArrive = (w.y - this.dropY) / Math.max(this.vy, 1);
+      if (w.state === 'escura' && timeToArrive <= WINDOW_WARN_LEAD) {
+        w.state = 'acesa';
+        w.timer = 0;
+        this.tweens.add({ targets: w.lit, alpha: 1, duration: 120 });
+      } else if (w.state === 'acesa') {
+        w.timer += dt;
+        if (w.timer >= WINDOW_WARN_TIME) {
+          w.state = 'pessoa';
+          w.person.setVisible(true).setScale(0.5, 0.2);
+          this.tweens.add({ targets: w.person, scaleX: 1, scaleY: 1, duration: 140, ease: 'Back.Out' });
+        }
+      }
+      if (w.state === 'pessoa' && !w.hit) {
+        const x = laneX(w.lane);
+        if (circleRect(this.dropX, this.dropY, r * 0.85, x - 24, w.y - 26, 48, 52)) {
+          w.hit = this.invulnerable <= 0;
+          this.takeHit();
+        }
+      }
     }
-    const reach = wall - (s.x - 54);
-    return reach > 14 && circleRect(x, y, r * 0.85, wall - reach, s.y - 14, reach, 28);
+    this.windows = this.windows.filter((w) => {
+      if (w.y > top) return true;
+      w.lit.destroy();
+      w.person.destroy();
+      return false;
+    });
   }
 
   // ---------- fim ----------
@@ -596,7 +603,8 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'fim';
     sound.stopMusic();
     this.trail.stop();
-    const result = landed ? computeScore(this.size, this.dropX - this.city.targetX) : null;
+    const laneDistance = laneAt(this.dropX) - this.city.targetLane;
+    const result = landed ? computeScore(this.size, laneDistance) : null;
     if (landed) {
       this.splash.explode(28, this.dropX, WORLD_H);
       this.dropSprite.setVisible(false);
@@ -613,8 +621,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private celebrateLanding(score: number): void {
-    const ring = this.add.ellipse(this.city.targetX, WORLD_H + 22, 40, 14).setStrokeStyle(4, 0xffffff).setDepth(24);
-    this.tweens.add({ targets: ring, scaleX: 6, scaleY: 6, alpha: 0, duration: 700, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+    const ring = this.add.ellipse(laneX(this.city.targetLane), WORLD_H + 26, 40, 14).setStrokeStyle(4, 0xffffff).setDepth(24);
+    this.tweens.add({ targets: ring, scaleX: 5, scaleY: 5, alpha: 0, duration: 700, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
     const t = this.add
       .text(this.dropX, WORLD_H - 30, `+${score}`, { fontFamily: FONT, fontSize: '30px', color: '#ffd23b', fontStyle: 'bold' })
       .setOrigin(0.5)

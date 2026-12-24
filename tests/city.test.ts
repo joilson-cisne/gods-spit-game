@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_W, WORLD_H } from '../src/config';
-import { corridorAt, generateCity, roofCrossed } from '../src/logic/city';
-import { TARGET_RADIUS } from '../src/logic/scoring';
+import { LANES, WORLD_H } from '../src/config';
+import { WINDOW_STEP, generateCity, gridRowAtOrBelow, hasWindow, windowRows } from '../src/logic/city';
+import { laneX } from '../src/logic/lanes';
 
 function seeded(seed: number) {
   return () => {
@@ -11,26 +11,37 @@ function seeded(seed: number) {
 }
 
 describe('cidade', () => {
-  it('a rua continua larga o bastante e o alvo fica dentro dela', () => {
-    for (let s = 1; s < 50; s++) {
-      const city = generateCity(seeded(s));
-      const { left, right } = corridorAt(city.buildings, WORLD_H);
-      expect(right - left).toBeGreaterThanOrEqual(160);
-      expect(city.targetX).toBeGreaterThan(left);
-      expect(city.targetX).toBeLessThan(right);
-      expect(Math.min(city.targetX - left, right - city.targetX)).toBeGreaterThan(TARGET_RADIUS * 0.6);
+  it('um prédio por lane, com janelas centralizadas na lane', () => {
+    const city = generateCity(seeded(5));
+    expect(city.buildings).toHaveLength(LANES);
+    for (const b of city.buildings) {
+      expect(b.x + b.w / 2).toBeCloseTo(laneX(b.lane));
+      const rows = windowRows(b);
+      expect(rows.length).toBeGreaterThan(10);
+      expect(rows[0]).toBeGreaterThan(b.roofY);
+      expect(rows[rows.length - 1]).toBeLessThan(WORLD_H);
+      expect(rows[1] - rows[0]).toBe(WINDOW_STEP);
     }
   });
 
-  it('no céu não há paredes', () => {
-    const city = generateCity(seeded(7));
-    expect(corridorAt(city.buildings, 0)).toEqual({ left: 0, right: GAME_W });
+  it('alvo é uma lane válida', () => {
+    for (let s = 1; s < 30; s++) {
+      const t = generateCity(seeded(s)).targetLane;
+      expect(t).toBeGreaterThanOrEqual(0);
+      expect(t).toBeLessThan(LANES);
+    }
   });
 
-  it('detecta a gota caindo em cima de um telhado', () => {
-    const city = generateCity(seeded(3));
-    const b = city.buildings[0];
-    expect(roofCrossed(city.buildings, b.x + b.w / 2, b.roofY - 5, b.roofY + 5)).toBe(b);
-    expect(roofCrossed(city.buildings, b.x + b.w / 2, b.roofY + 5, b.roofY + 10)).toBeUndefined();
+  it('janelas de prédios diferentes ficam alinhadas na mesma grade', () => {
+    const city = generateCity(seeded(9));
+    const a = windowRows(city.buildings[0]);
+    const b = windowRows(city.buildings[1]);
+    const common = a.filter((y) => b.includes(y));
+    expect(common.length).toBeGreaterThan(10);
+    const y = gridRowAtOrBelow(a[3] - 30);
+    expect(y).toBe(a[3]);
+    expect(hasWindow(city, 0, a[3])).toBe(true);
+    expect(hasWindow(city, 0, a[3] + 10)).toBe(false);
+    expect(hasWindow(city, 0, 100)).toBe(false);
   });
 });

@@ -71,20 +71,6 @@ export function makeTextures(scene: Phaser.Scene): void {
     g.generateTexture(key, 46, 32);
   }
 
-  // Pessoa debruçada para fora da janela, virada para a direita.
-  g.clear();
-  g.fillStyle(0x3b5ba5, 1);
-  g.fillRoundedRect(0, 14, 30, 18, 6); // tronco
-  g.fillStyle(0xf1c27d, 1);
-  g.fillCircle(38, 16, 10); // cabeça
-  g.fillRect(26, 26, 26, 5); // braço
-  g.fillCircle(53, 28, 4); // mão
-  g.fillStyle(0x4a2f1b, 1);
-  g.fillEllipse(37, 8, 20, 8); // cabelo
-  g.fillStyle(0x222222, 1);
-  g.fillCircle(42, 15, 1.6);
-  g.generateTexture('person', 58, 36);
-
   // Deus acima das nuvens: duas caras (bochechas cheias e cuspindo).
   for (const [key, spitting] of [
     ['god', false],
@@ -134,6 +120,37 @@ export function makeTextures(scene: Phaser.Scene): void {
     else g.fillEllipse(150, 184, 26, 6);
     g.generateTexture(key, 300, 270);
   }
+
+  // Janela acesa (aviso de que alguém vai aparecer).
+  g.clear();
+  g.fillStyle(0x5a4630, 1);
+  g.fillRect(0, 0, 56, 70);
+  g.fillStyle(0xffe27a, 1);
+  g.fillRect(4, 4, 48, 62);
+  g.fillStyle(0xfff4c2, 1);
+  g.fillRect(14, 8, 28, 30);
+  g.fillStyle(0xd65a5a, 1);
+  g.fillTriangle(4, 4, 18, 4, 4, 52); // cortina
+  g.fillTriangle(52, 4, 38, 4, 52, 52);
+  g.fillStyle(0x5a4630, 1);
+  g.fillRect(0, 62, 56, 8); // parapeito
+  g.generateTexture('window-lit', 56, 70);
+
+  // Pessoa de frente, debruçada no parapeito.
+  g.clear();
+  g.fillStyle(0x3b5ba5, 1);
+  g.fillRoundedRect(6, 30, 40, 26, 8); // tronco
+  g.fillStyle(0xf1c27d, 1);
+  g.fillCircle(26, 20, 13); // cabeça
+  g.fillRect(0, 44, 52, 7); // braços no parapeito
+  g.fillStyle(0x4a2f1b, 1);
+  g.fillEllipse(26, 9, 28, 12); // cabelo
+  g.fillStyle(0x222222, 1);
+  g.fillCircle(21, 19, 2);
+  g.fillCircle(31, 19, 2);
+  g.fillStyle(0xb5523b, 1);
+  g.fillEllipse(26, 27, 8, 4); // boca aberta
+  g.generateTexture('person-window', 52, 56);
 
   // Partícula de água.
   g.clear();

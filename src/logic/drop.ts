@@ -22,11 +22,6 @@ export function radiusFor(size: number): number {
   return DROP.minRadius + DROP.radiusPerSize * clampSize(size);
 }
 
-/** Gota maior é mais pesada e anda um pouco mais devagar para os lados. */
-export function lateralSpeed(size: number): number {
-  return 320 - 40 * clampSize(size);
-}
-
 export function applyHit(size: number, damage = DROP.hitDamage): number {
   return clampSize(size - damage);
 }

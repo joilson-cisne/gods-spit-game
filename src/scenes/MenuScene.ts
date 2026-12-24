@@ -54,7 +54,7 @@ export class MenuScene extends Phaser.Scene {
     );
 
     this.add
-      .text(cx, GAME_H - 26, 'Toque nas metades da tela ou use ← → para desviar', {
+      .text(cx, GAME_H - 26, 'Toque na esquerda ou na direita para trocar de lane', {
         fontFamily: FONT,
         fontSize: '14px',
         color: '#dfeaf5',

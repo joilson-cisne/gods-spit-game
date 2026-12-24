@@ -48,7 +48,7 @@ export class GameOverScene extends Phaser.Scene {
 
     if (data.result) {
       this.add
-        .text(cx, top + 245, `tamanho ${data.result.sizePoints} × precisão ${data.result.multiplier}`, {
+        .text(cx, top + 245, `tamanho ${data.result.sizePoints} × alvo ${data.result.multiplier}`, {
           fontFamily: FONT,
           fontSize: '16px',
           color: '#8a93a8',

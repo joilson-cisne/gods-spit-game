@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DROP, absorb, applyHit, evaporate, isDry, lateralSpeed, radiusFor } from '../src/logic/drop';
+import { DROP, absorb, applyHit, evaporate, isDry, radiusFor } from '../src/logic/drop';
 
 describe('tamanho da gota', () => {
   it('encolhe ao bater e não fica negativa', () => {
@@ -23,9 +23,8 @@ describe('tamanho da gota', () => {
     expect(evaporate(1, 10)).toBeCloseTo(1 - DROP.evaporationPerSec * 10);
   });
 
-  it('gota maior tem raio maior e anda mais devagar para os lados', () => {
+  it('gota maior tem raio maior', () => {
     expect(radiusFor(2)).toBeGreaterThan(radiusFor(1));
-    expect(lateralSpeed(2)).toBeLessThan(lateralSpeed(1));
     expect(radiusFor(99)).toBe(radiusFor(DROP.maxSize));
   });
 });

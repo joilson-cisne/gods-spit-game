@@ -16,10 +16,13 @@ Vídeo de uma partida (abertura, começo da queda e a chegada no alvo): [docs/me
 
 ## Como jogar
 
-- **Celular:** toque e segure na metade esquerda ou direita da tela.
+- A tela tem 3 lanes verticais (dá para mudar em `LANES`, no `src/config.ts`). Cada toque troca uma lane.
+- **Celular:** toque na metade esquerda ou direita da tela.
 - **Computador:** setas ← → ou A / D.
-- O tamanho da gota é a sua vida. Nuvem faz crescer, batida faz encolher. Se secar, acabou.
-- No chão, a pontuação é o tamanho final da gota multiplicado pela precisão no alvo (até 3× no centro). A setinha amarela no pé da tela mostra onde está o alvo.
+- A gota acelera com a gravidade até uma velocidade máxima. Nuvem faz a gota crescer e também freia um pouco. Batida faz encolher e dá um tranco.
+- O tamanho da gota é a sua vida. Se secar, acabou.
+- Na cidade, janela que acende é aviso: logo aparece alguém nela. Saia daquela lane.
+- No chão, a pontuação é o tamanho final × 3 se cair na lane do alvo, × 1,5 na lane do lado e × 1 fora. A setinha amarela no pé da tela mostra a lane do alvo.
 - **Esc** volta ao menu durante a partida.
 
 ## Menu, jogadores e ranking
@@ -44,7 +47,7 @@ Abra o endereço que aparecer (normalmente http://localhost:5173).
 ## Outros comandos
 
 ```bash
-npm test          # testes da lógica (tamanho da gota, pontuação, cidade, dificuldade)
+npm test          # testes da lógica (lanes, física, fileiras, gota, pontuação, cidade, ranking)
 npm run build     # checa os tipos e gera a versão final em dist/
 npm run preview   # serve a versão final localmente
 npm run playtest  # joga partidas automáticas e salva prints e vídeo em playtest-out/
@@ -58,7 +61,7 @@ Cada push na `main` roda os testes, gera a versão final e publica no GitHub Pag
 
 ## Estrutura
 
-- `src/logic/`: regras do jogo sem Phaser (tamanho da gota, pontuação, dificuldade, cidade, colisão). É o que os testes cobrem.
+- `src/logic/`: regras do jogo sem Phaser (lanes, física da queda, fileiras de obstáculos sempre com saída, gota, pontuação, cidade, ranking). É o que os testes cobrem.
 - `src/scenes/`: telas do jogo (Phaser 3).
 - `src/art/`: toda a arte, desenhada no código.
 - `src/audio/`: todo o som, sintetizado no código. Não há imagens nem sons de fora.

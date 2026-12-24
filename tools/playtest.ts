@@ -63,8 +63,8 @@ async function main() {
   const { GameScene } = await import(`${GAME_DIR}/src/scenes/GameScene.ts`);
   const { GameOverScene } = await import(`${GAME_DIR}/src/scenes/GameOverScene.ts`);
   const { GAME_W, GAME_H, WORLD_H } = await import(`${GAME_DIR}/src/config.ts`);
-  const { radiusFor } = await import(`${GAME_DIR}/src/logic/drop.ts`);
-  const { corridorAt } = await import(`${GAME_DIR}/src/logic/city.ts`);
+  const { laneX } = await import(`${GAME_DIR}/src/logic/lanes.ts`);
+  const { LANES } = await import(`${GAME_DIR}/src/config.ts`);
 
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
@@ -131,11 +131,11 @@ async function main() {
     Object.defineProperty(ev, 'which', { value: code });
     dom.window.dispatchEvent(ev);
   };
-  const tapKey = (code: number) => {
+  const tapKey = (code: number, advance = true) => {
     key(code, true);
-    step(2);
+    if (advance) step(2);
     key(code, false);
-    step(2);
+    if (advance) step(2);
   };
   const clickButton = (scene: AnyScene, label: string) => {
     const btn = scene.children.list.find(
@@ -148,53 +148,77 @@ async function main() {
   };
   const KEYS = { LEFT: 37, RIGHT: 39, SPACE: 32, ENTER: 13, ESC: 27 };
 
-  /** Autopilot: dodge what's below, drink clouds when small, aim at target near the end. */
-  let held = 0;
-  const steer = (dir: number) => {
-    if (dir === held) return;
-    if (held === -1) key(KEYS.LEFT, false);
-    if (held === 1) key(KEYS.RIGHT, false);
-    if (dir === -1) key(KEYS.LEFT, true);
-    if (dir === 1) key(KEYS.RIGHT, true);
-    held = dir;
-  };
+  /**
+   * Piloto automático com lanes: só "vê" um obstáculo depois de um tempo de reação,
+   * às vezes ignora um (descuido), foge para uma lane livre, busca nuvens quando
+   * a gota não está cheia e mira a lane do alvo perto do chão.
+   */
+  const seenAt = new WeakMap<object, number>();
+  const ignored = new WeakSet<object>();
   const pilot = (gs: AnyScene, skill: number, mode: 'full' | 'passive' = 'full') => {
-    if (mode === 'passive') return steer(0);
-    const x = gs.dropX as number;
+    if (mode === 'passive') return;
+    const now = t / 1000;
+    const reaction = 0.65 - 0.47 * skill; // 0,65 s (descuidado) a 0,18 s (bom)
+    const camBottom = gs.cameras.main.scrollY + GAME_H;
     const y = gs.dropY as number;
-    const r = radiusFor(gs.size);
-    const target = gs.city.targetX as number;
-    let desired = target;
-    const remaining = WORLD_H - y;
-    if (remaining > 2500) {
-      // look for clouds when not full
-      const cloud = (gs.clouds as AnyScene[])
-        .filter((c) => c.water > 0.05 && c.sprite.y > y + 40 && c.sprite.y < y + 450)
-        .sort((a, b) => a.sprite.y - b.sprite.y)[0];
-      desired = cloud && gs.size < 2.3 ? cloud.sprite.x : GAME_W / 2;
-    }
-    // danger: obstacles predicted near our path in the next ~1.3s
     const vy = Math.max(gs.vy, 100);
-    let danger: number | null = null;
+    const horizon = vy * 1.25;
+    const mover = gs.mover;
+    const known = (obj: object, objY: number) => {
+      if (objY > camBottom) return false;
+      if (!seenAt.has(obj)) {
+        seenAt.set(obj, now);
+        if (Math.random() > 0.55 + 0.45 * skill) ignored.add(obj);
+      }
+      return !ignored.has(obj) && now - (seenAt.get(obj) as number) >= reaction;
+    };
+    const danger = new Array(LANES).fill(Infinity) as number[];
+    const mark = (lane: number, dy: number) => {
+      if (lane >= 0 && lane < LANES) danger[lane] = Math.min(danger[lane], dy);
+    };
     for (const o of gs.obstacles as AnyScene[]) {
       const dy = o.sprite.y - y;
-      if (dy < -30 || dy > vy * 1.3) continue;
-      const tt = Math.max(0, dy / vy);
-      const ox = o.sprite.x + (o.vx ?? 0) * tt;
-      const half = o.kind === 'aviao' ? 62 : o.kind === 'passaro' ? 22 : 50;
-      if (Math.abs(ox - desired) < half + r + 10 || Math.abs(ox - x) < half + r + 10) {
-        danger = ox;
-        break;
+      if (dy < -20 || dy > horizon || !known(o, o.sprite.y)) continue;
+      if (o.kind === 'aviao') {
+        const tt = Math.max(0, dy / vy);
+        const ox = o.sprite.x + o.vx * tt;
+        for (let l = 0; l < LANES; l++) if (Math.abs(laneX(l) - ox) < 60 + 30) mark(l, dy);
+      } else mark(o.lane, dy);
+    }
+    for (const w of gs.windows as AnyScene[]) {
+      const dy = w.y - y;
+      if (w.state === 'escura' || dy < -20 || dy > horizon || !known(w, w.y)) continue;
+      mark(w.lane, dy);
+    }
+    const cur = mover.lane as number;
+    let desired = cur;
+    const remaining = WORLD_H - y;
+    if (remaining < 2200) desired = gs.city.targetLane;
+    else if (gs.size < 2.2) {
+      const cloud = (gs.clouds as AnyScene[])
+        .filter((c) => c.water > 0.05 && c.sprite.y > y + 30 && c.sprite.y < y + horizon && known(c, c.sprite.y))
+        .sort((a, b) => a.sprite.y - b.sprite.y)[0];
+      if (cloud) desired = cloud.lane;
+    }
+    // se a lane desejada (ou o caminho até ela) está perigosa, vá para a lane livre mais próxima
+    const pathSafe = (to: number) => {
+      const step = to > cur ? 1 : -1;
+      for (let l = cur; l !== to + step; l += step) if (danger[l] < Infinity && (l === to || danger[l] < vy * 0.35)) return false;
+      return true;
+    };
+    if (!pathSafe(desired)) {
+      let best = cur;
+      let bestScore = -Infinity;
+      for (let l = 0; l < LANES; l++) {
+        const sc = (danger[l] === Infinity ? 10000 : danger[l]) - Math.abs(l - cur) * 50 + (pathSafe(l) ? 5000 : 0);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = l;
+        }
       }
+      desired = best;
     }
-    if (danger !== null && Math.random() < skill) {
-      const { left, right } = corridorAt(gs.city.buildings, y + 200);
-      const goLeft = danger > x ? x - left > 70 : !(right - x > 70);
-      desired = goLeft ? danger - 140 : danger + 140;
-    }
-    if (desired < x - 8) steer(-1);
-    else if (desired > x + 8) steer(1);
-    else steer(0);
+    if (desired !== cur && !mover.moving) tapKey(desired > cur ? KEYS.RIGHT : KEYS.LEFT, false);
   };
 
   interface RunStats {
@@ -208,6 +232,8 @@ async function main() {
     planes: number;
     birds: number;
     people: number;
+    maxSpeed: number;
+    hitBy: string;
   }
 
   const playRun = async (opts: { skill: number; mode?: 'full' | 'passive'; shotsPrefix?: string; video?: { start: [number, number]; end?: number } }) => {
@@ -219,6 +245,8 @@ async function main() {
       origHit();
     };
     const seen = { aviao: new Set(), passaro: new Set(), pessoa: new Set() } as Record<string, Set<unknown>>;
+    let maxSpeed = 0;
+    const hitBy: Record<string, Set<unknown>> = { aviao: new Set(), passaro: new Set(), pessoa: new Set() };
     let maxObs = 0;
     let frames = 0;
     const shots = new Set<string>();
@@ -239,6 +267,10 @@ async function main() {
       step(1);
       frames++;
       for (const o of gs.obstacles as AnyScene[]) seen[o.kind].add(o);
+      for (const w of gs.windows as AnyScene[]) seen.pessoa.add(w);
+      maxSpeed = Math.max(maxSpeed, gs.vy);
+      for (const o of gs.obstacles as AnyScene[]) if (o.hit) hitBy[o.kind].add(o);
+      for (const w of gs.windows as AnyScene[]) if (w.hit) hitBy.pessoa.add(w);
       maxObs = Math.max(maxObs, gs.obstacles.length);
       if (opts.shotsPrefix !== undefined && gs.phase === 'queda') {
         const p = gs.dropY / WORLD_H;
@@ -250,11 +282,10 @@ async function main() {
         };
         want('3-ceu-alto', p > 0.12 && gs.obstacles.some((o: AnyScene) => o.kind === 'aviao' && o.sprite.x > 60 && o.sprite.x < GAME_W - 60 && Math.abs(o.sprite.y - gs.dropY) < 380));
         want('4-passaros', p > 0.45 && gs.obstacles.filter((o: AnyScene) => o.kind === 'passaro').length >= 2);
-        want('5-cidade', p > 0.82 && gs.obstacles.some((o: AnyScene) => o.kind === 'pessoa' && o.sprite.y > gs.dropY && o.sprite.y < gs.dropY + 400));
+        want('5-cidade', p > 0.82 && (gs.windows as AnyScene[]).filter((w) => w.state === 'pessoa' && w.y > gs.dropY && w.y < gs.dropY + 450).length >= 1 && (gs.windows as AnyScene[]).some((w) => w.state === 'acesa'));
       }
       if (frames > 60 * 200) throw new Error('run did not end in 200s');
     }
-    steer(0);
     const stats: RunStats = {
       seconds: Math.round((frames / 60) * 10) / 10,
       hits,
@@ -264,6 +295,8 @@ async function main() {
       planes: seen.aviao.size,
       birds: seen.passaro.size,
       people: seen.pessoa.size,
+      maxSpeed: Math.round(maxSpeed),
+      hitBy: `a${hitBy.aviao.size} p${hitBy.passaro.size} j${hitBy.pessoa.size}`,
     };
     if (opts.shotsPrefix !== undefined) {
       step(12, true);
