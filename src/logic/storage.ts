@@ -5,11 +5,13 @@
 export interface KV {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 export interface Player {
   id: string;
   name: string;
+  /** Campo da versão anterior; os recordes agora ficam em bestFor(). */
   best: number;
   createdAt: number;
 }
@@ -18,6 +20,8 @@ export interface RankEntry {
   playerId: string;
   name: string;
   score: number;
+  /** Distância percorrida, em metros. */
+  distance: number;
   /** Data ISO (aaaa-mm-dd). */
   date: string;
 }
@@ -30,7 +34,13 @@ export interface ScoreRecord {
   /** Posição no ranking (1 a 10) ou null se não entrou. */
   rankPosition: number | null;
   personalBest: number;
+  bestDistance: number;
   isPersonalRecord: boolean;
+}
+
+export interface PersonalBest {
+  score: number;
+  distance: number;
 }
 
 export const RANKING_SIZE = 10;
@@ -39,9 +49,14 @@ export const NAME_MAX = 16;
 const KEYS = {
   players: 'gods-spit:jogadores',
   current: 'gods-spit:jogador-atual',
-  ranking: 'gods-spit:ranking',
+  /** v2: a pontuação mudou (runner infinito), então o ranking antigo foi descartado. */
+  ranking: 'gods-spit:ranking-v2',
+  bests: 'gods-spit:recordes-v2',
   settings: 'gods-spit:config',
 };
+
+/** Chaves da versão anterior, apagadas ao abrir o jogo. */
+export const LEGACY_KEYS = ['gods-spit:ranking'];
 
 export function sanitizeName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
@@ -66,7 +81,15 @@ export class Store {
   constructor(
     private kv: KV,
     private now: () => number = () => Date.now(),
-  ) {}
+  ) {
+    for (const k of LEGACY_KEYS) {
+      try {
+        this.kv.removeItem?.(k);
+      } catch {
+        /* sem problema */
+      }
+    }
+  }
 
   private read<T>(key: string, fallback: T): T {
     try {
@@ -120,29 +143,41 @@ export class Store {
 
   ranking(): RankEntry[] {
     const list = this.read<RankEntry[]>(KEYS.ranking, []);
-    return Array.isArray(list) ? list.slice(0, RANKING_SIZE) : [];
+    return Array.isArray(list)
+      ? list
+          .filter((e) => e && typeof e.score === 'number')
+          .map((e) => ({ ...e, distance: Number(e.distance) || 0 }))
+          .slice(0, RANKING_SIZE)
+      : [];
+  }
+
+  bestFor(playerId: string): PersonalBest {
+    const all = this.read<Record<string, PersonalBest>>(KEYS.bests, {});
+    const b = all && typeof all === 'object' ? all[playerId] : undefined;
+    return { score: Number(b?.score) || 0, distance: Number(b?.distance) || 0 };
   }
 
   /** Registra o resultado da partida do jogador atual. */
-  recordScore(score: number): ScoreRecord {
+  recordScore(score: number, distance: number): ScoreRecord {
     const player = this.currentPlayer();
-    const prevBest = player?.best ?? 0;
-    const isPersonalRecord = score > prevBest;
-    if (player && isPersonalRecord) {
-      this.write(
-        KEYS.players,
-        this.players().map((p) => (p.id === player.id ? { ...p, best: score } : p)),
-      );
+    const id = player?.id ?? 'convidado';
+    const prev = this.bestFor(id);
+    const isPersonalRecord = score > prev.score && score > 0;
+    const best: PersonalBest = { score: Math.max(prev.score, score), distance: Math.max(prev.distance, distance) };
+    if (best.score !== prev.score || best.distance !== prev.distance) {
+      const all = this.read<Record<string, PersonalBest>>(KEYS.bests, {});
+      this.write(KEYS.bests, { ...(all && typeof all === 'object' ? all : {}), [id]: best });
     }
     const entry: RankEntry = {
-      playerId: player?.id ?? 'convidado',
+      playerId: id,
       name: player?.name ?? 'Convidado',
       score,
+      distance,
       date: new Date(this.now()).toISOString().slice(0, 10),
     };
     const { list, position } = insertRanking(this.ranking(), entry);
     if (position !== null) this.write(KEYS.ranking, list);
-    return { rankPosition: position, personalBest: Math.max(prevBest, score), isPersonalRecord: isPersonalRecord && score > 0 };
+    return { rankPosition: position, personalBest: best.score, bestDistance: best.distance, isPersonalRecord };
   }
 
   settings(): Settings {

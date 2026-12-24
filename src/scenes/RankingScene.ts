@@ -36,10 +36,11 @@ export class RankingScene extends Phaser.Scene {
       }
       const color = '#1d3b8f';
       this.add.text(cx - 180, y, `${i + 1}`, { fontFamily: FONT, fontSize: '22px', color: medal[i] ?? '#55607a', fontStyle: 'bold' }).setOrigin(0, 0.5);
-      this.add.text(cx - 140, y, e.name, { fontFamily: FONT, fontSize: '20px', color, fontStyle: mine ? 'bold' : 'normal' }).setOrigin(0, 0.5);
-      this.add.text(cx + 110, y, String(e.score), { fontFamily: FONT, fontSize: '20px', color, fontStyle: 'bold' }).setOrigin(1, 0.5);
+      this.add.text(cx - 140, y, e.name.length > 11 ? e.name.slice(0, 10) + '…' : e.name, { fontFamily: FONT, fontSize: '20px', color, fontStyle: mine ? 'bold' : 'normal' }).setOrigin(0, 0.5);
+      this.add.text(cx + 95, y - 1, String(e.score), { fontFamily: FONT, fontSize: '20px', color, fontStyle: 'bold' }).setOrigin(1, 0.5);
+      this.add.text(cx + 190, y - 8, `${e.distance} m`, { fontFamily: FONT, fontSize: '15px', color: '#55607a' }).setOrigin(1, 0.5);
       const [yy, mm, dd] = e.date.split('-');
-      this.add.text(cx + 190, y, `${dd}/${mm}/${yy?.slice(2)}`, { fontFamily: FONT, fontSize: '15px', color: '#8a93a8' }).setOrigin(1, 0.5);
+      this.add.text(cx + 190, y + 10, `${dd}/${mm}/${yy?.slice(2)}`, { fontFamily: FONT, fontSize: '12px', color: '#8a93a8' }).setOrigin(1, 0.5);
     });
 
     makeButton(this, cx, GAME_H - 96, 'Voltar', () => this.scene.start('menu'), {

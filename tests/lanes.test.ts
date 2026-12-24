@@ -43,4 +43,9 @@ describe('lanes', () => {
   it('gota maior troca de lane mais devagar', () => {
     expect(switchDuration(2.5)).toBeGreaterThan(switchDuration(0.5));
   });
+
+  it('em velocidade alta a troca fica mais curta, com limite', () => {
+    expect(switchDuration(1, 900)).toBeLessThan(switchDuration(1, 300));
+    expect(switchDuration(1, 99999)).toBeCloseTo(switchDuration(1, 0) * 0.55);
+  });
 });

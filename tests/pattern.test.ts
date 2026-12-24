@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rowInterval } from '../src/logic/difficulty';
+import { rowInterval, speedAt } from '../src/logic/difficulty';
+import { switchDuration } from '../src/logic/lanes';
 import { makeRow, reachable, switchesAllowed } from '../src/logic/pattern';
 
 function seeded(seed: number) {
@@ -17,17 +18,18 @@ describe('fileiras de obstáculos', () => {
       for (let i = 0; i < 400; i++) {
         const p = i / 400;
         const interval = rowInterval(p);
-        const row = makeRow(p, lanes, rnd, prevFree, interval);
+        const sw = switchDuration(2.5, speedAt(p * 300));
+        const row = makeRow(p, lanes, rnd, prevFree, interval, sw);
         expect(row.free.length).toBeGreaterThan(0);
         expect(row.blocked.length).toBeGreaterThan(0);
         expect(row.blocked.length + row.free.length).toBe(lanes);
-        expect(reachable(prevFree, row.free, interval)).toBe(true);
+        expect(reachable(prevFree, row.free, interval, sw)).toBe(true);
         prevFree = row.free;
       }
     }
   });
 
-  it('no fim da queda cabe ao menos uma troca de lane entre fileiras', () => {
-    expect(switchesAllowed(rowInterval(1))).toBeGreaterThanOrEqual(1);
+  it('mesmo bem rápido cabe ao menos uma troca de lane entre fileiras', () => {
+    expect(switchesAllowed(rowInterval(1), switchDuration(2.5, speedAt(600)))).toBeGreaterThanOrEqual(1);
   });
 });

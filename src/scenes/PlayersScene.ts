@@ -38,7 +38,7 @@ export class PlayersScene extends Phaser.Scene {
 
     players.forEach((p, i) => {
       const isCurrent = current?.id === p.id;
-      makeButton(this, cx, 170 + i * 66, `${isCurrent ? '✓ ' : ''}${p.name}  ·  ${p.best}`, () => this.choose(p.id), {
+      makeButton(this, cx, 170 + i * 66, `${isCurrent ? '✓ ' : ''}${p.name}  ·  ${store.bestFor(p.id).score}`, () => this.choose(p.id), {
         color: isCurrent ? 0xffd23b : 0xffffff,
         textColor: isCurrent ? '#3a2a00' : '#1d3b8f',
         width: 340,

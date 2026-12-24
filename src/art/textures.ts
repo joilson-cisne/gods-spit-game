@@ -53,23 +53,45 @@ export function makeTextures(scene: Phaser.Scene): void {
   g.fillTriangle(104, 20, 116, 29, 104, 29); // cabine
   g.generateTexture('plane', 120, 54);
 
-  // Pássaro em dois quadros (asas para cima e para baixo), virado para a direita.
+  // Pássaro colorido com contorno claro, em dois quadros (asas para cima e para baixo).
   for (const [key, up] of [
     ['bird0', true],
     ['bird1', false],
   ] as const) {
     g.clear();
-    g.fillStyle(0x2f2f3a, 1);
-    if (up) g.fillTriangle(12, 16, 24, 16, 14, 0);
-    else g.fillTriangle(12, 16, 24, 16, 16, 30);
-    g.fillEllipse(20, 17, 26, 12);
-    g.fillCircle(32, 13, 6);
-    g.fillStyle(0xf2a93b, 1);
-    g.fillTriangle(37, 11, 44, 14, 37, 16);
+    // contorno claro
     g.fillStyle(0xffffff, 1);
-    g.fillCircle(33, 12, 1.8);
-    g.generateTexture(key, 46, 32);
+    if (up) g.fillTriangle(10, 20, 28, 20, 15, 0);
+    else g.fillTriangle(10, 18, 28, 18, 17, 38);
+    g.fillEllipse(22, 21, 34, 18);
+    g.fillCircle(37, 16, 10);
+    g.fillTriangle(42, 12, 54, 17, 42, 22);
+    // corpo
+    g.fillStyle(0xe8553a, 1);
+    if (up) g.fillTriangle(13, 19, 26, 19, 16, 4);
+    else g.fillTriangle(13, 19, 26, 19, 18, 34);
+    g.fillEllipse(22, 21, 28, 13);
+    g.fillCircle(37, 16, 7);
+    g.fillStyle(0xf2b23b, 1);
+    g.fillTriangle(43, 14, 51, 17, 43, 20);
+    g.fillStyle(0x222222, 1);
+    g.fillCircle(38, 15, 2);
+    g.generateTexture(key, 56, 40);
   }
+
+  // Gota dourada (pontos).
+  g.clear();
+  g.fillStyle(0xffffff, 0.9);
+  g.fillCircle(16, 22, 15);
+  g.fillTriangle(16, 0, 3, 16, 29, 16);
+  g.fillStyle(0xe0a000, 1);
+  g.fillCircle(16, 22, 12);
+  g.fillTriangle(16, 4, 6, 18, 26, 18);
+  g.fillStyle(0xffd84d, 1);
+  g.fillCircle(16, 22, 9);
+  g.fillStyle(0xffffff, 0.85);
+  g.fillEllipse(12, 19, 5, 8);
+  g.generateTexture('gold', 32, 38);
 
   // Deus acima das nuvens: duas caras (bochechas cheias e cuspindo).
   for (const [key, spitting] of [

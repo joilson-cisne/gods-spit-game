@@ -19,8 +19,9 @@ describe('tamanho da gota', () => {
     expect(seca.size).toBe(1);
   });
 
-  it('evapora devagar', () => {
+  it('evapora devagar, e mais rápido quanto maior a velocidade', () => {
     expect(evaporate(1, 10)).toBeCloseTo(1 - DROP.evaporationPerSec * 10);
+    expect(evaporate(1, 10, 3)).toBeLessThan(evaporate(1, 10, 1));
   });
 
   it('gota maior tem raio maior', () => {
