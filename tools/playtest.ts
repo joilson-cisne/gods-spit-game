@@ -62,6 +62,7 @@ async function main() {
   const { RankingScene } = await import(`${GAME_DIR}/src/scenes/RankingScene.ts`);
   const { GameScene } = await import(`${GAME_DIR}/src/scenes/GameScene.ts`);
   const { GameOverScene } = await import(`${GAME_DIR}/src/scenes/GameOverScene.ts`);
+  const { ModeSelectScene } = await import(`${GAME_DIR}/src/scenes/ModeSelectScene.ts`);
   const { GAME_W, GAME_H } = await import(`${GAME_DIR}/src/config.ts`);
   const { laneX } = await import(`${GAME_DIR}/src/logic/lanes.ts`);
   const { LANES } = await import(`${GAME_DIR}/src/config.ts`);
@@ -75,7 +76,7 @@ async function main() {
     audio: { noAudio: true },
     banner: false,
     scale: { mode: Phaser.Scale.NONE },
-    scene: [BootScene, MenuScene, PlayersScene, RankingScene, GameScene, GameOverScene],
+    scene: [BootScene, MenuScene, PlayersScene, RankingScene, ModeSelectScene, GameScene, GameOverScene],
   });
   await new Promise<void>((res) => game.events.once('ready', () => res()));
   game.loop.sleep();
@@ -149,166 +150,190 @@ async function main() {
   const KEYS = { LEFT: 37, RIGHT: 39, SPACE: 32, ENTER: 13, ESC: 27 };
   /**
    * Piloto automático: só "vê" algo depois de um tempo de reação, às vezes ignora
-   * um obstáculo (descuido), foge para uma lane livre, busca nuvem quando a gota
-   * não está cheia e gotas douradas quando está.
+   * um obstáculo (descuido) e foge para uma lane livre. Evita nuvem quando dá.
+   * skill 1 = nunca se distrai.
    */
   const seenAt = new WeakMap<object, number>();
   const ignored = new WeakSet<object>();
   const pilot = (gs: AnyScene, skill: number, mode: 'full' | 'passive' = 'full') => {
     if (mode === 'passive') return;
     const now = t / 1000;
-    const reaction = 0.65 - 0.47 * skill; // 0,65 s (descuidado) a 0,18 s (bom)
+    const reaction = 0.65 - 0.47 * Math.min(1, skill);
     const camBottom = gs.cameras.main.scrollY + GAME_H;
     const y = gs.dropY as number;
     const vy = Math.max(gs.vy, 100);
-    const horizon = vy * 1.3;
+    const horizon = vy * 1.4;
     const mover = gs.mover;
-    const known = (obj: object, objY: number, objX = GAME_W / 2) => {
-      if (objY > camBottom) return false;
-      if (objX < -30 || objX > GAME_W + 30) return now - (seenAt.get(obj) ?? now) >= 0 && seenAt.has(obj) ? !ignored.has(obj) : false;
+    const known = (obj: object) => {
       if (!seenAt.has(obj)) {
         seenAt.set(obj, now);
-        if (Math.random() > 0.55 + 0.45 * skill) ignored.add(obj);
+        if (skill < 1 && Math.random() > 0.6 + 0.4 * skill) ignored.add(obj);
       }
       return !ignored.has(obj) && now - (seenAt.get(obj) as number) >= reaction;
     };
     const danger = new Array(LANES).fill(Infinity) as number[];
+    const soft = new Array(LANES).fill(false) as boolean[];
     const mark = (lane: number, dy: number) => {
       if (lane >= 0 && lane < LANES) danger[lane] = Math.min(danger[lane], dy);
     };
-    for (const o of gs.obstacles as AnyScene[]) {
+    for (const o of gs.crossers as AnyScene[]) {
       const dy = o.sprite.y - y;
-      if (dy < -20 || dy > horizon) continue;
-      // um jogador vê a seta na borda: conta como visto quando a seta aparece
-      const visible = o.sprite.y <= camBottom - 20;
-      if (!visible) continue;
-      if (!seenAt.has(o)) {
-        seenAt.set(o, now);
-        if (Math.random() > 0.55 + 0.45 * skill) ignored.add(o);
-      }
-      if (ignored.has(o) || now - (seenAt.get(o) as number) < reaction) continue;
+      if (dy < -50 || dy > horizon || o.sprite.y > camBottom - 10 || !known(o)) continue;
       const tt = Math.max(0, dy / vy);
-      const half = o.kind === 'aviao' ? 60 : 20;
-      for (const tSample of [tt - 0.15, tt, tt + 0.15]) {
-        const ox = o.sprite.x + o.vx * Math.max(0, tSample);
-        for (let l = 0; l < LANES; l++) if (Math.abs(laneX(l) - ox) < half + 32) mark(l, dy);
+      const half = o.kind === 'aviao' ? 58 : 22;
+      for (const ts of [tt - 0.12, tt, tt + 0.12]) {
+        const ox = o.sprite.x + o.vx * Math.max(0, ts);
+        for (let l = 0; l < LANES; l++) if (Math.abs(laneX(l) - ox) < half + 30) mark(l, dy);
       }
+    }
+    for (const o of gs.statics as AnyScene[]) {
+      const dy = o.sprite.y - y;
+      if (dy < -50 || dy > horizon || o.sprite.y > camBottom || !known(o)) continue;
+      mark(o.lane, dy);
     }
     for (const w of gs.windows as AnyScene[]) {
       const dy = w.y - y;
-      if (w.state === 'escura' || dy < -20 || dy > horizon || !known(w, w.y)) continue;
+      if (w.state === 'escura' || dy < -50 || dy > horizon || !known(w)) continue;
       mark(w.lane, dy);
     }
+    for (const c of gs.clouds as AnyScene[]) {
+      const dy = c.sprite.y - y;
+      if (!c.used && dy > 0 && dy < horizon && c.sprite.y < camBottom) soft[c.lane] = true;
+    }
     const cur = mover.lane as number;
-    let desired = cur;
-    const items = gs.size < 2.0 ? (gs.clouds as AnyScene[]).filter((c) => c.water > 0.05) : (gs.golds as AnyScene[]).filter((g) => !g.taken);
-    const item = items
-      .filter((c) => c.sprite.y > y + 30 && c.sprite.y < y + horizon && known(c, c.sprite.y))
-      .sort((a, b) => a.sprite.y - b.sprite.y)[0];
-    if (item) desired = item.lane;
+    // atravessar uma lane só é seguro se nada nela chega perto durante a troca
     const pathSafe = (to: number) => {
-      const step = to > cur ? 1 : -1;
-      for (let l = cur; l !== to + step; l += step) if (danger[l] < Infinity && (l === to || danger[l] < vy * 0.35)) return false;
+      const st = to > cur ? 1 : -1;
+      for (let l = cur + st; l !== to + st; l += st) if (danger[l] < vy * 0.4) return false;
       return true;
     };
-    if (!pathSafe(desired)) {
-      let best = cur;
-      let bestScore = -Infinity;
-      for (let l = 0; l < LANES; l++) {
-        const sc = (danger[l] === Infinity ? 10000 : danger[l]) - Math.abs(l - cur) * 50 + (pathSafe(l) ? 5000 : 0);
-        if (sc > bestScore) {
-          bestScore = sc;
-          best = l;
-        }
+    const score = (l: number) => Math.min(danger[l], 10000) - Math.abs(l - cur) * 60 - (soft[l] ? 400 : 0);
+    let desired = cur;
+    let bestScore = score(cur);
+    for (let l = 0; l < LANES; l++) {
+      if (l === cur || !pathSafe(l)) continue;
+      const sc = score(l);
+      if (sc > bestScore + 50) {
+        bestScore = sc;
+        desired = l;
       }
-      desired = best;
     }
     if (desired !== cur && !mover.moving) tapKey(desired > cur ? KEYS.RIGHT : KEYS.LEFT, false);
   };
 
   interface RunStats {
+    mode: string;
     seconds: number;
-    hits: number;
-    hitBy: string;
-    size: number;
-    score: number;
     distance: number;
-    golds: number;
+    cause: string;
     maxSpeedKmh: number;
-    maxMult: number;
+    fogs: number;
   }
 
-  const MAX_RUN_S = Number(process.env.MAX_RUN_S ?? 420);
+  const MAX_RUN_S = Number(process.env.MAX_RUN_S ?? 300);
 
-  const playRun = async (opts: { skill: number; mode?: 'full' | 'passive'; media?: boolean }) => {
+  /** Vídeo em pedaços curtos: liga e desliga conforme a partida. */
+  const clips: string[] = [];
+  let clipOn = false;
+  const clipStart = () => {
+    if (clipOn || !hasFfmpeg) return;
+    clipOn = true;
+    const name = `clip-${clips.length}.mp4`;
+    clips.push(name);
+    startVideo(name);
+  };
+  const clipStop = async () => {
+    if (!clipOn) return;
+    clipOn = false;
+    await stopVideo();
+  };
+
+  type Shot = { name: string; when: (gs: AnyScene, secs: number) => boolean };
+  type Clip = { from: (gs: AnyScene, secs: number) => boolean; len: number };
+
+  const playRun = async (opts: { skill: number; mode?: 'full' | 'passive'; shots?: Shot[]; clips?: Clip[]; invincibleUntil?: number }) => {
     const gs = sceneOf('game');
-    const origHit = gs.takeHit.bind(gs);
-    let hits = 0;
-    gs.takeHit = () => {
-      if (gs.invulnerable <= 0) hits++;
-      origHit();
-    };
-    const hitBy: Record<string, Set<unknown>> = { aviao: new Set(), passaro: new Set(), pessoa: new Set() };
     let maxSpeed = 0;
-    let maxMult = 1;
     let frames = 0;
-    const shots = new Set<string>();
+    let fogs = 0;
+    let lastFog = false;
     let mode = opts.mode;
-    let segB = false;
-    const want = (name: string, cond: boolean) => {
-      if (opts.media && cond && !shots.has(name)) {
-        shots.add(name);
-        shot(`${name}.png`);
-      }
-    };
+    const taken = new Set<string>();
+    const origFinish = gs.finish.bind(gs);
+    let invHits = 0;
+    if (opts.invincibleUntil) {
+      gs.finish = (what: string) => {
+        if (gs.meters < (opts.invincibleUntil as number)) {
+          invHits++;
+          return;
+        }
+        origFinish(what);
+      };
+    }
+    const pendingClips = [...(opts.clips ?? [])];
+    let clipEnd = -1;
     while (gs.phase !== 'fim') {
       const secs = frames / 60;
-      if (opts.media) {
-        if (secs >= 22 && ffmpeg && !segB) await stopVideo();
-        if (secs >= 95 && !segB) {
-          segB = true;
-          startVideo('gameplay-b.mp4');
-        }
-        if (secs >= 104) mode = 'passive'; // para o vídeo mostrar o fim de uma partida rápida
-      }
+      if (opts.invincibleUntil && gs.meters >= opts.invincibleUntil) mode = 'passive';
       if (gs.phase === 'queda') pilot(gs, opts.skill, mode);
+      if (clipEnd < 0 && pendingClips.length && pendingClips[0].from(gs, secs)) {
+        clipEnd = secs + pendingClips[0].len;
+        pendingClips.shift();
+        clipStart();
+      }
+      if (clipEnd >= 0 && secs >= clipEnd) {
+        clipEnd = -1;
+        await clipStop();
+      }
       step(1);
       frames++;
-      for (const o of gs.obstacles as AnyScene[]) if (o.hit) hitBy[o.kind].add(o);
-      for (const w of gs.windows as AnyScene[]) if (w.hit) hitBy.pessoa.add(w);
+      if (process.env.DEBUG && frames % 300 === 0) console.log('dbg', secs.toFixed(0), gs.meters, 'lane', gs.mover.lane, 'st', gs.statics.length, gs.statics.map((o: AnyScene) => o.lane + '@' + Math.round(o.sprite.y - gs.dropY)).join(','), 'cr', gs.crossers.length, 'win', gs.windows.length, 'next', Math.round(gs.nextRowY - gs.dropY));
+      const fogOn = gs.fogT > 0;
+      if (fogOn && !lastFog) fogs++;
+      lastFog = fogOn;
       maxSpeed = Math.max(maxSpeed, gs.vy);
-      maxMult = Math.max(maxMult, gs.keeper.mult);
-      if (opts.media && gs.phase === 'queda') {
-        const camY = gs.cameras.main.scrollY;
-        const onScreen = (o: AnyScene) => o.sprite.x > 40 && o.sprite.x < GAME_W - 40 && o.sprite.y > camY + 120 && o.sprite.y < camY + GAME_H - 60;
-        const zone = gs.lastZone;
-        want('3-ceu-alto', secs > 4 && zone === 'alto' && gs.obstacles.some((o: AnyScene) => o.kind === 'aviao' && onScreen(o)) && gs.golds.some((g: AnyScene) => !g.taken && g.sprite.y > camY && g.sprite.y < camY + GAME_H));
-        want('4-passaros', zone === 'meio' && gs.obstacles.filter((o: AnyScene) => o.kind === 'passaro' && onScreen(o)).length >= 1 && gs.obstacles.some((o: AnyScene) => o.sprite.x < 0 || o.sprite.x > GAME_W));
-        want('5-cidade', zone === 'cidade' && (gs.windows as AnyScene[]).some((w) => w.state === 'pessoa' && w.y > gs.dropY) && (gs.windows as AnyScene[]).some((w) => w.state === 'acesa'));
-        want('6-rapido', secs > 90 && gs.keeper.mult >= 3 && gs.obstacles.some((o: AnyScene) => onScreen(o)));
+      for (const sh of opts.shots ?? []) {
+        if (!taken.has(sh.name) && gs.phase === 'queda' && sh.when(gs, secs)) {
+          taken.add(sh.name);
+          shot(`${sh.name}.png`);
+        }
       }
       if (frames > 60 * MAX_RUN_S) {
-        gs.size = 0; // encerra partidas longas demais para o teste
+        delete gs.finish;
+        gs.finish('limite'); // encerra partidas longas demais para o teste
       }
     }
-    const stats: RunStats = {
+    if (process.env.DEBUG) {
+      const near = (gs.crossers as AnyScene[]).filter((o) => Math.abs(o.sprite.y - gs.dropY) < 60).map((o) => `${o.kind} x${Math.round(o.sprite.x)} dy${Math.round(o.sprite.y - gs.dropY)} tgt${o.lane} vx${Math.round(o.vx)}`);
+      console.log('death', gs.cause, 'ignoredNear', [...gs.crossers, ...gs.statics].filter((o: AnyScene) => Math.abs(o.sprite.y - gs.dropY) < 60).map((o: AnyScene) => ignored.has(o)).join(','), 'dropX', Math.round(gs.dropX), 'lane', gs.mover.lane, 'moving', gs.mover.moving, near.join(' | '));
+    }
+    const stats: RunStats & { invincibleHits?: number } = {
+      mode: gs.mode.id,
       seconds: Math.round((frames / 60) * 10) / 10,
-      hits,
-      hitBy: `a${hitBy.aviao.size} p${hitBy.passaro.size} j${hitBy.pessoa.size}`,
-      size: Math.round(gs.size * 100) / 100,
-      score: gs.keeper.total,
-      distance: Math.round(gs.dropY / 10),
-      golds: gs.keeper.golds,
+      distance: gs.meters,
+      cause: gs.cause,
       maxSpeedKmh: Math.round(maxSpeed * 0.2),
-      maxMult,
+      fogs,
     };
-    seconds(1.5, !!ffmpeg);
+    if (opts.invincibleUntil) stats.invincibleHits = invHits;
+    delete gs.finish; // volta ao método da classe (a cena é reaproveitada entre partidas)
+    const wasRecording = clipOn || clipEnd >= 0;
+    if (wasRecording) clipStart();
+    seconds(1.2, clipOn);
     const go = sceneOf('gameover');
     if (!go.sys.isActive()) throw new Error('gameover scene not active');
-    seconds(1.5, !!ffmpeg);
-    await stopVideo();
+    seconds(1.6, clipOn);
+    await clipStop();
     return stats;
   };
+
+  const onScreen = (gs: AnyScene, o: AnyScene) => {
+    const camY = gs.cameras.main.scrollY;
+    const sx = o.sprite ? o.sprite.x : 240;
+    const sy = o.sprite ? o.sprite.y : o.y;
+    return sx > 30 && sx < GAME_W - 30 && sy > gs.dropY + 40 && sy < camY + GAME_H - 60;
+  };
+  const any = (list: AnyScene[], f: (o: AnyScene) => boolean) => list.some(f);
 
   const results: Record<string, unknown> = {};
 
@@ -317,7 +342,7 @@ async function main() {
   results.afterBoot = active();
   shot('1-menu.png');
 
-  // ---- Jogar sem jogador -> tela de jogadores pede o nome
+  // ---- Jogar sem jogador -> tela de jogadores pede o nome -> escolha de modo
   clickButton(sceneOf('menu'), 'Jogar');
   seconds(0.5);
   results.afterPlayNoPlayer = active();
@@ -327,37 +352,126 @@ async function main() {
   input.value = 'Joilson';
   (dom.window.document.querySelector('form') as HTMLFormElement).dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
   await new Promise((r) => setTimeout(r, 10));
-  step(2);
+  step(10, true);
   results.afterName = active();
+  if (!active().includes('modes')) throw new Error('mode select did not open: ' + active());
+  shot('2-modos.png');
 
-  // ---- abertura
-  seconds(1.15, true);
-  shot('2-abertura.png');
-  seconds(1.5);
-  results.phaseAfterOpening = sceneOf('game').phase;
+  const MODE_ORDER = (process.env.ONLY ? process.env.ONLY.split(',') : ['predio', 'mundos', 'ceu']) as unknown as readonly ('predio' | 'mundos' | 'ceu')[];
+  const ALL_MODES = ['predio', 'mundos', 'ceu'] as const;
+  const pickMode = (m: (typeof MODE_ORDER)[number]) => {
+    const zones = sceneOf('modes').children.list.filter((o: AnyScene) => o.type === 'Zone');
+    zones[ALL_MODES.indexOf(m)].emit('pointerup');
+    step(2);
+    if (!active().includes('game')) throw new Error('game did not start for ' + m);
+  };
+  /** Do fim de partida volta para a escolha de modo. */
+  const toModes = () => {
+    clickButton(sceneOf('gameover'), 'Trocar modo');
+    step(5, true);
+    if (!active().includes('modes')) throw new Error('modes not active: ' + active());
+  };
 
-  // ---- partida com prints e vídeo
-  tapKey(KEYS.ESC);
-  step(5);
-  startVideo('gameplay-a.mp4');
-  seconds(1.2, true);
-  clickButton(sceneOf('menu'), 'Jogar');
-  results.mediaRun = await playRun({ skill: 0.9, media: true });
-  shot('7-fim.png');
-  results.mediaPanel = sceneOf('gameover').children.list.filter((o: AnyScene) => o.type === 'Text').map((o: AnyScene) => o.text);
+  const W = (gs: AnyScene) => gs.mode.regionAt(gs.meters);
+  const media: Record<string, unknown> = {};
 
-  // ---- partidas extras sem render
-  const runs: { skill: number; mode?: 'full' | 'passive' }[] = (process.env.RUNS ?? '0.95,0.95,0.8,0.6,0.6,0.3,0.3,0,p')
+  // ---- Prédio infinito, com preâmbulo inteiro filmado
+  pickMode('predio');
+  clipStart();
+  seconds(2.8, true);
+  shot('predio-1-preambulo.png');
+  seconds(2.1, true);
+  shot('predio-2-tramando.png');
+  seconds(1.4, true);
+  results.preambleSoundOk = true;
+  seconds(2.8, true);
+  results.phaseAfterPreamble = sceneOf('game').phase;
+  media.predio = await playRun({
+    skill: 1,
+    invincibleUntil: 2200,
+    clips: [{ from: () => true, len: 11 }, { from: (gs) => gs.meters > 2050, len: 6 }],
+    shots: [
+      { name: 'predio-3-janelas', when: (gs) => any(gs.windows, (w) => w.state === 'pessoa' && w.y > gs.dropY + 80) && any(gs.statics, (o) => onScreen(gs, o)) },
+      { name: 'predio-4-pombo', when: (gs) => any(gs.crossers, (o) => onScreen(gs, o)) },
+      { name: 'predio-5-rapido', when: (gs) => gs.meters > 1500 && any(gs.windows, (w) => w.state !== 'escura') },
+    ],
+  });
+  shot('predio-6-fim.png');
+  results.predioPanel = sceneOf('gameover').children.list.filter((o: AnyScene) => o.type === 'Text').map((o: AnyScene) => o.text);
+
+  // ---- Descida pelos mundos (pula o preâmbulo com um toque)
+  toModes();
+  pickMode('mundos');
+  seconds(2.6, true);
+  shot('mundos-1-preambulo.png');
+  tapKey(KEYS.RIGHT);
+  seconds(2.5);
+  const near = (m: number) => (gs: AnyScene) => gs.meters > m - 70;
+  media.mundos = await playRun({
+    skill: 1,
+    invincibleUntil: 6000,
+    clips: [
+      { from: (gs) => gs.meters > 250, len: 5 },
+      { from: near(1200), len: 5 },
+      { from: near(2600), len: 5 },
+      { from: near(4000), len: 5 },
+      { from: near(5500), len: 6 },
+    ],
+    shots: [
+      { name: 'mundos-2-ceu', when: (gs) => W(gs) === 'Céu' && gs.meters > 200 && any(gs.crossers, (o) => onScreen(gs, o)) && any(gs.clouds, (c) => onScreen(gs, c)) },
+      { name: 'mundos-3-cidade', when: (gs) => W(gs) === 'Cidade' && any(gs.windows, (w) => w.state === 'pessoa' && w.y > gs.dropY + 80) },
+      { name: 'mundos-4-terra', when: (gs) => W(gs) === 'Debaixo da terra' && gs.meters > 2700 && any(gs.statics, (o) => onScreen(gs, o)) },
+      { name: 'mundos-5-caverna', when: (gs) => W(gs) === 'Caverna' && gs.meters > 4100 && any(gs.statics, (o) => onScreen(gs, o)) && any(gs.crossers, (o) => o.sprite.y > gs.dropY) },
+      { name: 'mundos-6-magma', when: (gs) => W(gs) === 'Magma' && gs.meters > 5600 && any(gs.statics, (o) => onScreen(gs, o)) },
+    ],
+  });
+  shot('mundos-7-fim.png');
+
+  // ---- Céu sem fim
+  toModes();
+  pickMode('ceu');
+  seconds(3.0, true);
+  shot('ceu-1-preambulo.png');
+  tapKey(KEYS.RIGHT);
+  seconds(2.5);
+  media.ceu = await playRun({
+    skill: 1,
+    invincibleUntil: 3700,
+    clips: [{ from: near(1450), len: 6 }, { from: near(2050), len: 5 }, { from: (gs) => gs.meters > 3550, len: 9 }],
+    shots: [
+      { name: 'ceu-2-dia', when: (gs) => gs.meters > 300 && any(gs.statics, (o) => onScreen(gs, o)) && any(gs.crossers, (o) => onScreen(gs, o)) },
+      { name: 'ceu-3-por-do-sol', when: (gs) => gs.meters > 1350 && any(gs.crossers, (o) => onScreen(gs, o)) },
+      { name: 'ceu-4-noite', when: (gs) => gs.meters > 2200 && any(gs.statics, (o) => onScreen(gs, o)) },
+      { name: 'ceu-5-neblina', when: (gs) => gs.fogT > 0.5 },
+    ],
+  });
+  shot('ceu-6-fim.png');
+  results.media = media;
+
+  // ---- partidas honestas, sem invencibilidade, nos 3 modos
+  const runs: { skill: number; mode?: 'full' | 'passive' }[] = (process.env.RUNS ?? '0.95,0.95,0.8,0.6,0.3,0,p')
     .split(',')
     .map((v) => (v === 'p' ? { skill: 0, mode: 'passive' as const } : { skill: Number(v) }));
   const extra: unknown[] = [];
-  for (const { skill, mode } of runs) {
-    tapKey(KEYS.SPACE); // jogar de novo
-    seconds(0.1);
-    if (!active().includes('game') || active().includes('gameover')) throw new Error('did not restart: ' + active());
-    seconds(2.5); // abertura
-    const st = await playRun({ skill, mode });
-    extra.push({ skill, mode, ...st });
+  for (const m of MODE_ORDER) {
+    toModes();
+    pickMode(m);
+    tapKey(KEYS.RIGHT); // pula o preâmbulo
+    seconds(2.5);
+    for (let i = 0; i < runs.length; i++) {
+      const { skill, mode } = runs[i];
+      if (i > 0) {
+        tapKey(KEYS.SPACE); // jogar de novo, mesmo modo
+        seconds(0.1);
+        if (!active().includes('game') || active().includes('gameover')) throw new Error('did not restart: ' + active());
+        if (sceneOf('game').mode.id !== m) throw new Error('restart changed mode');
+        tapKey(KEYS.RIGHT);
+        seconds(2.5);
+      }
+      const st = await playRun({ skill, mode });
+      extra.push({ skill, pilot: mode ?? 'full', ...st });
+      console.log('run', JSON.stringify(extra[extra.length - 1]));
+    }
   }
   results.extraRuns = extra;
 
@@ -368,7 +482,10 @@ async function main() {
   clickButton(sceneOf('menu'), 'Ranking');
   step(20, true);
   shot('8-ranking.png');
-  results.ranking = JSON.parse(dom.window.localStorage.getItem('gods-spit:ranking-v2') ?? '[]');
+  clickButton(sceneOf('ranking'), 'Mundos');
+  step(20, true);
+  shot('8-ranking-mundos.png');
+  results.ranking = Object.fromEntries(MODE_ORDER.map((m) => [m, JSON.parse(dom.window.localStorage.getItem(`gods-spit:ranking-v3-${m}`) ?? '[]')]));
   tapKey(KEYS.ESC);
   clickButton(sceneOf('menu'), 'Trocar jogador');
   step(20, true);
@@ -379,7 +496,7 @@ async function main() {
   results.soundSetting = dom.window.localStorage.getItem('gods-spit:config');
 
   if (hasFfmpeg) {
-    fs.writeFileSync(path.join(OUT, 'list.txt'), "file 'gameplay-a.mp4'\nfile 'gameplay-b.mp4'\n");
+    fs.writeFileSync(path.join(OUT, 'list.txt'), clips.map((c) => `file '${c}'`).join('\n') + '\n');
     spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'list.txt'), '-c', 'copy', path.join(OUT, 'gameplay.mp4')]);
   }
   // jsdom não implementa window.focus(); isso não é erro do jogo.

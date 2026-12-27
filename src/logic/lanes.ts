@@ -1,5 +1,4 @@
 import { GAME_W, LANES } from '../config';
-import { clampSize } from './drop';
 
 /** Centro (x) da lane i. */
 export function laneX(i: number, lanes = LANES): number {
@@ -15,13 +14,10 @@ export function clampLane(i: number, lanes = LANES): number {
   return Math.max(0, Math.min(lanes - 1, i));
 }
 
-/**
- * Segundos para trocar de lane. Gota maior é mais pesada e troca um pouco mais
- * devagar; em velocidade alta a troca fica mais curta para continuar dando tempo.
- */
-export function switchDuration(size: number, speed = 0): number {
+/** Segundos para trocar de lane. Em velocidade alta a troca fica mais curta para continuar dando tempo. */
+export function switchDuration(speed = 0): number {
   const fast = Math.max(0.55, Math.min(1, 420 / Math.max(1, speed)));
-  return (0.09 + 0.03 * clampSize(size)) * fast;
+  return 0.12 * fast;
 }
 
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -55,26 +51,26 @@ export class LaneMover {
 
   private speed = 0;
 
-  press(dir: -1 | 1, size: number, speed = this.speed): void {
+  press(dir: -1 | 1, speed = this.speed): void {
     this.speed = speed;
     if (this.moving) {
       this.queued = dir;
       return;
     }
-    this.start(dir, size);
+    this.start(dir);
   }
 
-  private start(dir: number, size: number): void {
+  private start(dir: number): void {
     const target = clampLane(this.lane + dir, this.lanes);
     if (target === this.lane) return;
     this.lane = target;
     this.fromX = this.x;
     this.toX = laneX(target, this.lanes);
     this.t = 0;
-    this.dur = switchDuration(size, this.speed);
+    this.dur = switchDuration(this.speed);
   }
 
-  update(dt: number, size: number, speed = this.speed): number {
+  update(dt: number, speed = this.speed): number {
     this.speed = speed;
     if (this.moving) {
       this.t = Math.min(this.dur, this.t + dt);
@@ -82,12 +78,12 @@ export class LaneMover {
       if (this.t >= this.dur && this.queued !== null) {
         const q = this.queued;
         this.queued = null;
-        this.start(q, size);
+        this.start(q);
       }
     } else if (this.queued !== null) {
       const q = this.queued;
       this.queued = null;
-      this.start(q, size);
+      this.start(q);
     }
     return this.x;
   }

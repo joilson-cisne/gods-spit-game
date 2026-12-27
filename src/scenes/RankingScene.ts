@@ -1,49 +1,68 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
+import { MODE_KEYS, type ModeKey } from '../logic/storage';
+import { MODES } from '../modes';
 import { store } from '../state';
 import { addSkyBackdrop, addTitle } from '../ui/backdrop';
 import { FONT, makeButton } from '../ui/button';
 
+const SHORT: Record<ModeKey, string> = { predio: 'Prédio', mundos: 'Mundos', ceu: 'Céu' };
+
+/** Ranking por modo, pela distância. */
 export class RankingScene extends Phaser.Scene {
   constructor() {
     super('ranking');
   }
 
-  create(): void {
+  create(data: { mode?: ModeKey } = {}): void {
+    const mode = data.mode ?? store.settings().lastMode;
     addSkyBackdrop(this);
-    addTitle(this, 'Ranking');
+    addTitle(this, 'Ranking', 70);
     const cx = GAME_W / 2;
-    const list = store.ranking();
-    const current = store.currentPlayer();
 
+    MODE_KEYS.forEach((k, i) => {
+      const on = k === mode;
+      makeButton(this, cx - 140 + i * 140, 136, SHORT[k], () => this.scene.restart({ mode: k }), {
+        color: on ? 0xffd23b : 0xffffff,
+        textColor: on ? '#3a2a00' : '#1d3b8f',
+        width: 128,
+        height: 44,
+        fontSize: 18,
+      });
+    });
+
+    const list = store.ranking(mode);
+    const current = store.currentPlayer();
     const panel = this.add.graphics();
     panel.fillStyle(0xffffff, 0.95);
-    panel.fillRoundedRect(cx - 210, 140, 420, 560, 24);
+    panel.fillRoundedRect(cx - 210, 180, 420, 560, 24);
+    this.add.text(cx, 206, MODES[mode].name, { fontFamily: FONT, fontSize: '17px', color: '#55607a', fontStyle: 'bold' }).setOrigin(0.5);
 
     if (list.length === 0) {
       this.add
-        .text(cx, 400, 'Ninguém pontuou ainda.\nSeja o primeiro!', { fontFamily: FONT, fontSize: '22px', color: '#55607a', align: 'center' })
+        .text(cx, 440, 'Ninguém jogou este modo ainda.\nSeja o primeiro!', { fontFamily: FONT, fontSize: '21px', color: '#55607a', align: 'center' })
         .setOrigin(0.5);
     }
 
     const medal = ['#e0a400', '#8a93a8', '#b5683b'];
     list.forEach((e, i) => {
-      const y = 180 + i * 52;
+      const y = 250 + i * 48;
       const mine = current?.id === e.playerId;
       if (mine) {
         panel.fillStyle(0xfff3c4, 1);
-        panel.fillRoundedRect(cx - 198, y - 22, 396, 44, 12);
+        panel.fillRoundedRect(cx - 198, y - 21, 396, 42, 12);
       }
       const color = '#1d3b8f';
       this.add.text(cx - 180, y, `${i + 1}`, { fontFamily: FONT, fontSize: '22px', color: medal[i] ?? '#55607a', fontStyle: 'bold' }).setOrigin(0, 0.5);
-      this.add.text(cx - 140, y, e.name.length > 11 ? e.name.slice(0, 10) + '…' : e.name, { fontFamily: FONT, fontSize: '20px', color, fontStyle: mine ? 'bold' : 'normal' }).setOrigin(0, 0.5);
-      this.add.text(cx + 95, y - 1, String(e.score), { fontFamily: FONT, fontSize: '20px', color, fontStyle: 'bold' }).setOrigin(1, 0.5);
-      this.add.text(cx + 190, y - 8, `${e.distance} m`, { fontFamily: FONT, fontSize: '15px', color: '#55607a' }).setOrigin(1, 0.5);
+      this.add
+        .text(cx - 140, y, e.name.length > 12 ? e.name.slice(0, 11) + '…' : e.name, { fontFamily: FONT, fontSize: '20px', color, fontStyle: mine ? 'bold' : 'normal' })
+        .setOrigin(0, 0.5);
+      this.add.text(cx + 110, y, `${e.distance} m`, { fontFamily: FONT, fontSize: '20px', color, fontStyle: 'bold' }).setOrigin(1, 0.5);
       const [yy, mm, dd] = e.date.split('-');
-      this.add.text(cx + 190, y + 10, `${dd}/${mm}/${yy?.slice(2)}`, { fontFamily: FONT, fontSize: '12px', color: '#8a93a8' }).setOrigin(1, 0.5);
+      this.add.text(cx + 190, y, `${dd}/${mm}/${yy?.slice(2)}`, { fontFamily: FONT, fontSize: '13px', color: '#8a93a8' }).setOrigin(1, 0.5);
     });
 
-    makeButton(this, cx, GAME_H - 96, 'Voltar', () => this.scene.start('menu'), {
+    makeButton(this, cx, GAME_H - 64, 'Voltar', () => this.scene.start('menu'), {
       color: 0xdfeaf5,
       textColor: '#1d3b8f',
       width: 200,

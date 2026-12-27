@@ -1,36 +1,44 @@
 # Gods Spit
 
-Runner vertical infinito para navegador. Deus, lá em cima das nuvens, dá uma cusparada. Você é a gota: desvie de aviões, pássaros e das pessoas nas janelas, passe pelas nuvens para não secar, pegue gotas douradas e vá o mais longe que der. A queda fica cada vez mais rápida.
+Runner vertical infinito para navegador. Lá em cima das nuvens, Deus e um anjinho comparsa tramam uma brincadeira e Deus dá uma cusparada. Você é a gota: desvie de tudo e vá o mais longe que der. Bateu, acabou. A queda fica cada vez mais rápida.
 
 **Jogar agora:** https://joilson-cisne.github.io/gods-spit-game/
 
-<p align="center"><img src="docs/media/gameplay-preview.gif" width="240" alt="Gota caindo, desviando de aviões"></p>
+<p align="center"><img src="docs/media/gameplay-preview.gif" width="240" alt="Deus e o comparsa tramando e a cusparada"></p>
 
-Vídeo de uma partida (abertura, começo da queda e o fim, já rápido): [docs/media/gameplay.mp4](docs/media/gameplay.mp4)
+Vídeo com trechos dos 3 modos (preâmbulo, começo, troca de mundo, pôr do sol, noite e uma batida): [docs/media/gameplay.mp4](docs/media/gameplay.mp4)
 
-| Menu | Abertura | Céu alto | Pássaros |
-| --- | --- | --- | --- |
-| ![Menu](docs/media/1-menu.png) | ![Deus cospe](docs/media/2-abertura.png) | ![Aviões](docs/media/3-ceu-alto.png) | ![Pássaros](docs/media/4-passaros.png) |
-| **Cidade** | **Rápido** | **Fim** | **Ranking** |
-| ![Cidade](docs/media/5-cidade.png) | ![Rápido](docs/media/6-rapido.png) | ![Fim de partida](docs/media/7-fim.png) | ![Ranking](docs/media/8-ranking.png) |
+## Modos
+
+São três fundos para a mesma queda. Cada um tem o seu ranking.
+
+| Prédio infinito | Descida pelos mundos | Céu sem fim |
+| --- | --- | --- |
+| ![Prédio](docs/media/predio-3-janelas.png) | ![Caverna](docs/media/mundos-5-caverna.png) | ![Noite](docs/media/ceu-4-noite.png) |
+| Um prédio sem fim. Janela acesa é aviso de que alguém vai aparecer. Também tem ar-condicionado e pombos. | Céu, cidade, debaixo da terra, caverna e magma, nessa ordem. O último não acaba. | O mesmo céu passa por dia, pôr do sol, noite e amanhecer. Aviões, pássaros e balões. |
+
+| Escolha do modo | Preâmbulo | Cidade | Magma | Pôr do sol | Fim |
+| --- | --- | --- | --- | --- | --- |
+| ![Modos](docs/media/2-modos.png) | ![Preâmbulo](docs/media/predio-1-preambulo.png) | ![Cidade](docs/media/mundos-3-cidade.png) | ![Magma](docs/media/mundos-6-magma.png) | ![Pôr do sol](docs/media/ceu-3-por-do-sol.png) | ![Fim](docs/media/predio-6-fim.png) |
 
 ## Como jogar
 
 - A tela tem 3 lanes verticais (dá para mudar em `LANES`, no `src/config.ts`). Cada toque troca uma lane.
 - **Celular:** toque na metade esquerda ou direita da tela.
 - **Computador:** setas ← → ou A / D.
-- A queda não tem fim: céu com aviões, pássaros e cidade se repetem, e a velocidade não para de subir.
-- O tamanho da gota é a sua vida. Ela evapora com o tempo, e mais rápido quanto mais rápido cai. Nuvem devolve água. Batida tira um pedaço. Secou, acabou.
-- Aviões e pássaros atravessam as lanes; uma seta na borda da tela mostra de que lado vêm.
-- Na cidade, janela que acende é aviso: logo aparece alguém nela. Saia daquela lane.
-- Pontos: cada metro vale 1, cada gota dourada vale 25, e tudo é multiplicado pelo multiplicador. Ele sobe 1 a cada 8 s sem bater (até x8) e volta a x1 na batida.
+- Antes da cusparada, Deus e o comparsa conversam numa língua inventada. Um toque pula essa parte.
+- Uma batida em qualquer coisa acaba a partida. A pontuação é só a distância, em metros.
+- A velocidade não para de subir.
+- Aviões, pássaros e morcegos atravessam as lanes; uma seta na borda da tela mostra de que lado vêm.
+- Nuvem não mata: ela só tapa a visão por um instante.
+- Sempre sobra pelo menos uma lane livre que dá para alcançar.
 - **Esc** volta ao menu durante a partida.
 
 ## Menu, jogadores e ranking
 
 - Jogadores são locais: só um nome, sem senha, guardado no navegador (localStorage). Se o navegador limpar os dados, os jogadores e o ranking somem.
-- O ranking guarda os 10 melhores resultados deste navegador por pontos, com distância e data. O ranking da versão antiga (com alvo no chão) foi zerado, porque a pontuação mudou.
-- O som (efeitos e música, gerados no código com Web Audio) liga e desliga no menu. No celular, o som começa depois do primeiro toque.
+- Cada modo tem um ranking com os 10 mais longe deste navegador, com data. Os rankings das versões antigas (com pontos) foram zerados.
+- O som (efeitos, música e as vozes inventadas, tudo gerado no código com Web Audio) liga e desliga no menu. No celular, o som começa depois do primeiro toque.
 
 ## Rodar localmente
 
@@ -48,13 +56,13 @@ Abra o endereço que aparecer (normalmente http://localhost:5173).
 ## Outros comandos
 
 ```bash
-npm test          # testes da lógica (lanes, velocidade, ciclos, fileiras, gota, pontos, cidade, ranking)
+npm test          # testes da lógica (lanes, velocidade, fileiras, cidade, mundos, ciclo do dia, ranking)
 npm run build     # checa os tipos e gera a versão final em dist/
 npm run preview   # serve a versão final localmente
 npm run playtest  # joga partidas automáticas e salva prints e vídeo em playtest-out/
 ```
 
-O `npm run playtest` roda as telas de verdade fora do navegador (jsdom + canvas, com tempo simulado) e um piloto automático joga várias partidas com níveis de habilidade diferentes. Ele confere menu, criação de jogador, abertura, queda, derrota, tela de fim e ranking, e falha se aparecer erro. O vídeo só é gerado se o `ffmpeg` estiver instalado. As imagens de `docs/media/` saíram dele.
+O `npm run playtest` roda as telas de verdade fora do navegador (jsdom + canvas, com tempo simulado) e um piloto automático joga os 3 modos várias vezes, com níveis de habilidade diferentes. Ele confere menu, criação de jogador, escolha de modo, preâmbulo, queda, batida, tela de fim e ranking por modo, e falha se aparecer erro. Para filmar os mundos mais fundos, as partidas que geram prints não morrem até certa distância; as outras partidas são normais. O vídeo só é gerado se o `ffmpeg` estiver instalado. As imagens de `docs/media/` saíram dele.
 
 ## Publicação
 
@@ -62,7 +70,8 @@ Cada push na `main` roda os testes, gera a versão final e publica no GitHub Pag
 
 ## Estrutura
 
-- `src/logic/`: regras do jogo sem Phaser (lanes, velocidade e ciclos de faixas, fileiras de obstáculos sempre com saída, gota, pontos e multiplicador, cidade, ranking). É o que os testes cobrem.
+- `src/logic/`: regras do jogo sem Phaser (lanes, velocidade, fileiras de obstáculos sempre com saída, cidade, mundos, ciclo do dia, ranking). É o que os testes cobrem.
+- `src/modes/`: o que muda de um modo para outro (fundo, obstáculos, nomes das regiões).
 - `src/scenes/`: telas do jogo (Phaser 3).
 - `src/art/`: toda a arte, desenhada no código.
 - `src/audio/`: todo o som, sintetizado no código. Não há imagens nem sons de fora.

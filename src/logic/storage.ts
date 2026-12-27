@@ -8,18 +8,18 @@ export interface KV {
   removeItem?(key: string): void;
 }
 
+export type ModeKey = 'predio' | 'mundos' | 'ceu';
+export const MODE_KEYS: ModeKey[] = ['predio', 'mundos', 'ceu'];
+
 export interface Player {
   id: string;
   name: string;
-  /** Campo da versão anterior; os recordes agora ficam em bestFor(). */
-  best: number;
   createdAt: number;
 }
 
 export interface RankEntry {
   playerId: string;
   name: string;
-  score: number;
   /** Distância percorrida, em metros. */
   distance: number;
   /** Data ISO (aaaa-mm-dd). */
@@ -28,19 +28,14 @@ export interface RankEntry {
 
 export interface Settings {
   sound: boolean;
+  lastMode: ModeKey;
 }
 
-export interface ScoreRecord {
-  /** Posição no ranking (1 a 10) ou null se não entrou. */
+export interface RunRecord {
+  /** Posição no ranking do modo (1 a 10) ou null se não entrou. */
   rankPosition: number | null;
-  personalBest: number;
-  bestDistance: number;
+  best: number;
   isPersonalRecord: boolean;
-}
-
-export interface PersonalBest {
-  score: number;
-  distance: number;
 }
 
 export const RANKING_SIZE = 10;
@@ -49,33 +44,34 @@ export const NAME_MAX = 16;
 const KEYS = {
   players: 'gods-spit:jogadores',
   current: 'gods-spit:jogador-atual',
-  /** v2: a pontuação mudou (runner infinito), então o ranking antigo foi descartado. */
-  ranking: 'gods-spit:ranking-v2',
-  bests: 'gods-spit:recordes-v2',
+  /** v3: um ranking por modo, por distância. */
+  ranking: (mode: ModeKey) => `gods-spit:ranking-v3-${mode}`,
+  bests: 'gods-spit:recordes-v3',
   settings: 'gods-spit:config',
 };
 
-/** Chaves da versão anterior, apagadas ao abrir o jogo. */
-export const LEGACY_KEYS = ['gods-spit:ranking'];
+/** Chaves de versões anteriores (pontuação diferente), apagadas ao abrir o jogo. */
+export const LEGACY_KEYS = ['gods-spit:ranking', 'gods-spit:ranking-v2', 'gods-spit:recordes-v2'];
 
 export function sanitizeName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 }
 
-/** Insere mantendo do maior para o menor; empate fica atrás de quem fez antes. */
+/** Insere mantendo do mais longe para o mais perto; empate fica atrás de quem fez antes. */
 export function insertRanking(
   list: RankEntry[],
   entry: RankEntry,
   max = RANKING_SIZE,
 ): { list: RankEntry[]; position: number | null } {
-  if (entry.score <= 0) return { list: list.slice(0, max), position: null };
+  if (entry.distance <= 0) return { list: list.slice(0, max), position: null };
   const next = [...list];
-  let i = next.findIndex((e) => e.score < entry.score);
+  let i = next.findIndex((e) => e.distance < entry.distance);
   if (i === -1) i = next.length;
   next.splice(i, 0, entry);
-  const trimmed = next.slice(0, max);
-  return { list: trimmed, position: i < max ? i + 1 : null };
+  return { list: next.slice(0, max), position: i < max ? i + 1 : null };
 }
+
+const isMode = (m: unknown): m is ModeKey => MODE_KEYS.includes(m as ModeKey);
 
 export class Store {
   constructor(
@@ -126,7 +122,7 @@ export class Store {
       return existing;
     }
     const t = this.now();
-    const player: Player = { id: `${t.toString(36)}-${list.length}`, name, best: 0, createdAt: t };
+    const player: Player = { id: `${t.toString(36)}-${list.length}`, name, createdAt: t };
     this.write(KEYS.players, [...list, player]);
     this.selectPlayer(player.id);
     return player;
@@ -141,52 +137,51 @@ export class Store {
     return this.players().find((p) => p.id === id) ?? null;
   }
 
-  ranking(): RankEntry[] {
-    const list = this.read<RankEntry[]>(KEYS.ranking, []);
-    return Array.isArray(list)
-      ? list
-          .filter((e) => e && typeof e.score === 'number')
-          .map((e) => ({ ...e, distance: Number(e.distance) || 0 }))
-          .slice(0, RANKING_SIZE)
-      : [];
+  ranking(mode: ModeKey): RankEntry[] {
+    const list = this.read<RankEntry[]>(KEYS.ranking(mode), []);
+    return Array.isArray(list) ? list.filter((e) => e && typeof e.distance === 'number').slice(0, RANKING_SIZE) : [];
   }
 
-  bestFor(playerId: string): PersonalBest {
-    const all = this.read<Record<string, PersonalBest>>(KEYS.bests, {});
-    const b = all && typeof all === 'object' ? all[playerId] : undefined;
-    return { score: Number(b?.score) || 0, distance: Number(b?.distance) || 0 };
+  /** Melhor distância de um jogador num modo. */
+  bestFor(playerId: string, mode: ModeKey): number {
+    const all = this.read<Record<string, Partial<Record<ModeKey, number>>>>(KEYS.bests, {});
+    const v = all && typeof all === 'object' ? all[playerId]?.[mode] : 0;
+    return Number(v) || 0;
   }
 
-  /** Registra o resultado da partida do jogador atual. */
-  recordScore(score: number, distance: number): ScoreRecord {
+  /** Registra a distância da partida do jogador atual no modo. */
+  recordRun(mode: ModeKey, distance: number): RunRecord {
     const player = this.currentPlayer();
     const id = player?.id ?? 'convidado';
-    const prev = this.bestFor(id);
-    const isPersonalRecord = score > prev.score && score > 0;
-    const best: PersonalBest = { score: Math.max(prev.score, score), distance: Math.max(prev.distance, distance) };
-    if (best.score !== prev.score || best.distance !== prev.distance) {
-      const all = this.read<Record<string, PersonalBest>>(KEYS.bests, {});
-      this.write(KEYS.bests, { ...(all && typeof all === 'object' ? all : {}), [id]: best });
+    const prev = this.bestFor(id, mode);
+    const isPersonalRecord = distance > prev && distance > 0;
+    if (isPersonalRecord) {
+      const all = this.read<Record<string, Partial<Record<ModeKey, number>>>>(KEYS.bests, {});
+      const safe = all && typeof all === 'object' ? all : {};
+      this.write(KEYS.bests, { ...safe, [id]: { ...(safe[id] ?? {}), [mode]: distance } });
     }
     const entry: RankEntry = {
       playerId: id,
       name: player?.name ?? 'Convidado',
-      score,
       distance,
       date: new Date(this.now()).toISOString().slice(0, 10),
     };
-    const { list, position } = insertRanking(this.ranking(), entry);
-    if (position !== null) this.write(KEYS.ranking, list);
-    return { rankPosition: position, personalBest: best.score, bestDistance: best.distance, isPersonalRecord };
+    const { list, position } = insertRanking(this.ranking(mode), entry);
+    if (position !== null) this.write(KEYS.ranking(mode), list);
+    return { rankPosition: position, best: Math.max(prev, distance), isPersonalRecord };
   }
 
   settings(): Settings {
     const s = this.read<Partial<Settings>>(KEYS.settings, {});
-    return { sound: s.sound !== false };
+    return { sound: s.sound !== false, lastMode: isMode(s.lastMode) ? s.lastMode : 'predio' };
   }
 
   setSound(on: boolean): void {
     this.write(KEYS.settings, { ...this.settings(), sound: on });
+  }
+
+  setLastMode(mode: ModeKey): void {
+    this.write(KEYS.settings, { ...this.settings(), lastMode: mode });
   }
 }
 
@@ -199,6 +194,6 @@ export function browserKV(): KV {
     return window.localStorage;
   } catch {
     const mem = new Map<string, string>();
-    return { getItem: (key) => mem.get(key) ?? null, setItem: (key, v) => void mem.set(key, v) };
+    return { getItem: (key) => mem.get(key) ?? null, setItem: (key, v) => void mem.set(key, v), removeItem: (key) => void mem.delete(key) };
   }
 }

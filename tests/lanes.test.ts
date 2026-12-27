@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GAME_W, LANES } from '../src/config';
 import { LaneMover, laneAt, laneX, switchDuration } from '../src/logic/lanes';
 
-const run = (m: LaneMover, secs: number, size = 1) => {
-  for (let t = 0; t < secs; t += 1 / 60) m.update(1 / 60, size);
+const run = (m: LaneMover, secs: number) => {
+  for (let t = 0; t < secs; t += 1 / 60) m.update(1 / 60);
 };
 
 describe('lanes', () => {
@@ -17,35 +17,31 @@ describe('lanes', () => {
 
   it('um toque move exatamente uma lane, rápido', () => {
     const m = new LaneMover(1, 3);
-    m.press(1, 1);
+    m.press(1);
     run(m, 0.3);
     expect(m.lane).toBe(2);
     expect(m.x).toBeCloseTo(laneX(2, 3));
-    expect(switchDuration(1)).toBeLessThan(0.15);
+    expect(switchDuration()).toBeLessThan(0.15);
   });
 
   it('não passa da borda', () => {
     const m = new LaneMover(0, 3);
-    m.press(-1, 1);
+    m.press(-1);
     run(m, 0.3);
     expect(m.lane).toBe(0);
   });
 
   it('guarda um toque feito durante a troca', () => {
     const m = new LaneMover(0, 3);
-    m.press(1, 1);
-    m.update(0.03, 1);
-    m.press(1, 1);
+    m.press(1);
+    m.update(0.03);
+    m.press(1);
     run(m, 0.5);
     expect(m.lane).toBe(2);
   });
 
-  it('gota maior troca de lane mais devagar', () => {
-    expect(switchDuration(2.5)).toBeGreaterThan(switchDuration(0.5));
-  });
-
   it('em velocidade alta a troca fica mais curta, com limite', () => {
-    expect(switchDuration(1, 900)).toBeLessThan(switchDuration(1, 300));
-    expect(switchDuration(1, 99999)).toBeCloseTo(switchDuration(1, 0) * 0.55);
+    expect(switchDuration(900)).toBeLessThan(switchDuration(300));
+    expect(switchDuration(99999)).toBeCloseTo(switchDuration(0) * 0.55);
   });
 });

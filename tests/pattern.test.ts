@@ -18,7 +18,7 @@ describe('fileiras de obstáculos', () => {
       for (let i = 0; i < 400; i++) {
         const p = i / 400;
         const interval = rowInterval(p);
-        const sw = switchDuration(2.5, speedAt(p * 300));
+        const sw = switchDuration(speedAt(p * 300));
         const row = makeRow(p, lanes, rnd, prevFree, interval, sw);
         expect(row.free.length).toBeGreaterThan(0);
         expect(row.blocked.length).toBeGreaterThan(0);
@@ -30,6 +30,6 @@ describe('fileiras de obstáculos', () => {
   });
 
   it('mesmo bem rápido cabe ao menos uma troca de lane entre fileiras', () => {
-    expect(switchesAllowed(rowInterval(1), switchDuration(2.5, speedAt(600)))).toBeGreaterThanOrEqual(1);
+    expect(switchesAllowed(rowInterval(1), switchDuration(speedAt(600)))).toBeGreaterThanOrEqual(1);
   });
 });

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
 import { store } from '../state';
 import { addSkyBackdrop, addTitle } from '../ui/backdrop';
+import { MODE_KEYS } from '../logic/storage';
 import { FONT, makeButton } from '../ui/button';
 import { askName } from '../ui/nameInput';
 
@@ -38,7 +39,7 @@ export class PlayersScene extends Phaser.Scene {
 
     players.forEach((p, i) => {
       const isCurrent = current?.id === p.id;
-      makeButton(this, cx, 170 + i * 66, `${isCurrent ? '✓ ' : ''}${p.name}  ·  ${store.bestFor(p.id).score}`, () => this.choose(p.id), {
+      makeButton(this, cx, 170 + i * 66, `${isCurrent ? '✓ ' : ''}${p.name}  ·  ${Math.max(...MODE_KEYS.map((m) => store.bestFor(p.id, m)))} m`, () => this.choose(p.id), {
         color: isCurrent ? 0xffd23b : 0xffffff,
         textColor: isCurrent ? '#3a2a00' : '#1d3b8f',
         width: 340,
@@ -64,7 +65,7 @@ export class PlayersScene extends Phaser.Scene {
 
   private choose(id: string): void {
     store.selectPlayer(id);
-    this.scene.start(this.thenPlay ? 'game' : 'menu');
+    this.scene.start(this.thenPlay ? 'modes' : 'menu');
   }
 
   private async promptNewPlayer(): Promise<void> {
@@ -75,6 +76,6 @@ export class PlayersScene extends Phaser.Scene {
     if (name == null) return;
     const p = store.addPlayer(name);
     if (!p) return;
-    this.scene.start(this.thenPlay ? 'game' : 'menu');
+    this.scene.start(this.thenPlay ? 'modes' : 'menu');
   }
 }

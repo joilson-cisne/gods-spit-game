@@ -174,6 +174,170 @@ export function makeTextures(scene: Phaser.Scene): void {
   g.fillEllipse(26, 27, 8, 4); // boca aberta
   g.generateTexture('person-window', 52, 56);
 
+  // Comparsa de Deus: um anjinho careca, de bochecha rosada e sorriso de quem apronta.
+  for (const [key, open] of [
+    ['comparsa', false],
+    ['comparsaFala', true],
+  ] as const) {
+    g.clear();
+    g.fillStyle(0xffffff, 1);
+    g.fillEllipse(22, 70, 44, 30); // asa esquerda
+    g.fillEllipse(118, 70, 44, 30); // asa direita
+    g.fillStyle(0xe6eefa, 1);
+    g.fillEllipse(22, 74, 30, 16);
+    g.fillEllipse(118, 74, 30, 16);
+    g.lineStyle(5, 0xffd23b, 1);
+    g.strokeEllipse(70, 12, 60, 14); // auréola torta
+    g.fillStyle(0xf8d2a8, 1);
+    g.fillCircle(70, 66, 44); // cabeça
+    g.fillStyle(0xf09c8a, 1);
+    g.fillCircle(44, 82, 10);
+    g.fillCircle(96, 82, 10);
+    g.fillStyle(0xffffff, 1);
+    g.fillEllipse(56, 60, 18, 20);
+    g.fillEllipse(86, 60, 18, 20);
+    g.fillStyle(0x2b2b2b, 1);
+    g.fillCircle(59, 62, 5);
+    g.fillCircle(89, 62, 5);
+    g.fillStyle(0x7a4a2a, 1);
+    g.fillRoundedRect(46, 42, 20, 5, 2); // sobrancelhas marotas
+    g.fillRoundedRect(78, 40, 20, 5, 2);
+    g.fillStyle(0x7a2e2e, 1);
+    if (open) g.fillEllipse(70, 92, 26, 18);
+    else g.fillEllipse(70, 90, 30, 8);
+    g.fillStyle(0xffffff, 1);
+    if (!open) g.fillRect(62, 87, 16, 3);
+    g.fillStyle(0xf8d2a8, 1);
+    g.fillCircle(30, 118, 10); // mãozinha apontando
+    g.fillRect(14, 116, 16, 6);
+    g.generateTexture(key, 140, 132);
+  }
+
+  // Morcego (caverna), colorido com contorno claro.
+  for (const [key, up] of [
+    ['bat0', true],
+    ['bat1', false],
+  ] as const) {
+    g.clear();
+    g.fillStyle(0xffffff, 1);
+    if (up) {
+      g.fillTriangle(2, 4, 28, 22, 22, 30);
+      g.fillTriangle(58, 4, 32, 22, 38, 30);
+    } else {
+      g.fillTriangle(2, 36, 28, 16, 22, 26);
+      g.fillTriangle(58, 36, 32, 16, 38, 26);
+    }
+    g.fillCircle(30, 22, 11);
+    g.fillStyle(0x9b59d0, 1);
+    if (up) {
+      g.fillTriangle(6, 8, 28, 22, 23, 27);
+      g.fillTriangle(54, 8, 32, 22, 37, 27);
+    } else {
+      g.fillTriangle(6, 32, 28, 18, 23, 24);
+      g.fillTriangle(54, 32, 32, 18, 37, 24);
+    }
+    g.fillCircle(30, 22, 8);
+    g.fillStyle(0xffe14d, 1);
+    g.fillCircle(27, 20, 2);
+    g.fillCircle(33, 20, 2);
+    g.generateTexture(key, 60, 40);
+  }
+
+  // Ar-condicionado preso na fachada (prédio).
+  g.clear();
+  g.fillStyle(0xffffff, 1);
+  g.fillRoundedRect(0, 0, 64, 42, 6);
+  g.fillStyle(0x8b97a8, 1);
+  g.fillRoundedRect(3, 3, 58, 36, 5);
+  g.fillStyle(0x5c6878, 1);
+  for (let i = 0; i < 5; i++) g.fillRect(8, 8 + i * 6, 30, 3);
+  g.fillStyle(0x3d4756, 1);
+  g.fillCircle(49, 21, 10);
+  g.fillStyle(0xb9c3d0, 1);
+  g.fillCircle(49, 21, 3);
+  g.generateTexture('ar', 64, 42);
+
+  // Pedra (debaixo da terra).
+  g.clear();
+  g.fillStyle(0xf2e6d0, 1);
+  g.fillCircle(30, 28, 27);
+  g.fillStyle(0x8a8f96, 1);
+  g.fillCircle(30, 28, 24);
+  g.fillStyle(0xa7adb5, 1);
+  g.fillCircle(23, 21, 12);
+  g.fillStyle(0x666b72, 1);
+  g.fillCircle(38, 36, 6);
+  g.generateTexture('pedra', 60, 56);
+
+  // Estalactite (caverna).
+  g.clear();
+  g.fillStyle(0xe8e0ff, 1);
+  g.fillTriangle(2, 0, 50, 0, 26, 76);
+  g.fillStyle(0x7d7396, 1);
+  g.fillTriangle(6, 0, 46, 0, 26, 68);
+  g.fillStyle(0x9b91b4, 1);
+  g.fillTriangle(10, 0, 24, 0, 22, 44);
+  g.generateTexture('estalactite', 52, 78);
+
+  // Bolha de lava (magma).
+  g.clear();
+  g.fillStyle(0xffe9a8, 1);
+  g.fillCircle(30, 30, 28);
+  g.fillStyle(0xff7a1a, 1);
+  g.fillCircle(30, 30, 25);
+  g.fillStyle(0xffc23a, 1);
+  g.fillCircle(24, 24, 12);
+  g.fillStyle(0xd23b10, 1);
+  g.fillCircle(38, 38, 7);
+  g.generateTexture('lava', 60, 60);
+
+  // Balão de ar quente (céu sem fim).
+  g.clear();
+  g.fillStyle(0xffffff, 1);
+  g.fillCircle(32, 30, 30);
+  g.fillStyle(0xe8553a, 1);
+  g.fillCircle(32, 30, 27);
+  g.fillStyle(0xffd23b, 1);
+  g.fillRect(24, 4, 16, 52);
+  g.fillStyle(0x6b4a2b, 1);
+  g.fillRect(22, 64, 20, 14);
+  g.lineStyle(2, 0x6b4a2b, 1);
+  g.lineBetween(14, 50, 23, 64);
+  g.lineBetween(50, 50, 41, 64);
+  g.generateTexture('balao', 64, 80);
+
+  // Ícones dos modos (menu e balão do preâmbulo).
+  g.clear();
+  g.fillStyle(0xc9b79c, 1);
+  g.fillRect(14, 6, 36, 58);
+  g.fillStyle(0x8a7a62, 1);
+  g.fillRect(12, 2, 40, 6);
+  g.fillStyle(0xbcd6ee, 1);
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) g.fillRect(18 + c * 11, 12 + r * 10, 7, 7);
+  g.generateTexture('icon-predio', 64, 66);
+
+  g.clear();
+  const layers = [0x4a9be8, 0x9aa6b5, 0x7a5230, 0x3a3450, 0xd2451e];
+  layers.forEach((c, i) => {
+    g.fillStyle(c, 1);
+    g.fillRect(8, 4 + i * 12, 48, 12);
+  });
+  g.lineStyle(3, 0xffffff, 1);
+  g.strokeRect(8, 4, 48, 60);
+  g.generateTexture('icon-mundos', 64, 68);
+
+  g.clear();
+  g.fillStyle(0xffd23b, 1);
+  g.fillCircle(22, 24, 16);
+  g.fillStyle(0xfff1b0, 1);
+  g.fillCircle(46, 40, 12);
+  g.fillStyle(0x0d1433, 1);
+  g.fillCircle(52, 35, 10);
+  g.fillStyle(0xffffff, 1);
+  g.fillCircle(14, 52, 2);
+  g.fillCircle(30, 58, 1.5);
+  g.generateTexture('icon-ceu', 64, 66);
+
   // Partícula de água.
   g.clear();
   g.fillStyle(0xbfe9ff, 1);

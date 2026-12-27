@@ -6,15 +6,15 @@ function memKV(): KV & { data: Map<string, string> } {
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) };
 }
 
-const entry = (score: number, name = 'a'): RankEntry => ({ playerId: name, name, score, distance: score / 2, date: '2026-12-24' });
+const entry = (distance: number, name = 'a'): RankEntry => ({ playerId: name, name, distance, date: '2026-12-27' });
 
-describe('ranking', () => {
-  it('ordena por pontos e guarda só o top 10', () => {
+describe('ranking por distância', () => {
+  it('ordena do mais longe e guarda só o top 10', () => {
     let list: RankEntry[] = [];
     for (let s = 1; s <= 12; s++) list = insertRanking(list, entry(s * 100)).list;
     expect(list).toHaveLength(10);
-    expect(list[0].score).toBe(1200);
-    expect(list[9].score).toBe(300);
+    expect(list[0].distance).toBe(1200);
+    expect(list[9].distance).toBe(300);
   });
 
   it('informa a posição ou null quando não entra', () => {
@@ -30,7 +30,7 @@ describe('ranking', () => {
   });
 });
 
-describe('jogadores e recordes', () => {
+describe('jogadores, modos e recordes', () => {
   it('cria, seleciona e não duplica nome', () => {
     const store = new Store(memKV(), () => 1000);
     const a = store.addPlayer('  Joilson  ')!;
@@ -45,45 +45,44 @@ describe('jogadores e recordes', () => {
     expect(sanitizeName('  um   nome\tcomprido demais pra caber ')).toBe('um nome comprido');
   });
 
-  it('guarda recorde de pontos e de distância e entra no ranking com a distância', () => {
-    const store = new Store(memKV(), () => Date.UTC(2026, 11, 24));
+  it('cada modo tem seu ranking e seu recorde', () => {
+    const store = new Store(memKV(), () => Date.UTC(2026, 11, 27));
     const p = store.addPlayer('Ana')!;
-    expect(store.recordScore(1500, 800)).toEqual({ rankPosition: 1, personalBest: 1500, bestDistance: 800, isPersonalRecord: true });
-    const r2 = store.recordScore(900, 1200);
-    expect(r2.isPersonalRecord).toBe(false);
-    expect(r2.personalBest).toBe(1500);
-    expect(r2.bestDistance).toBe(1200);
-    expect(store.bestFor(p.id)).toEqual({ score: 1500, distance: 1200 });
-    expect(store.ranking().map((e) => [e.score, e.distance])).toEqual([
-      [1500, 800],
-      [900, 1200],
-    ]);
+    expect(store.recordRun('predio', 800)).toEqual({ rankPosition: 1, best: 800, isPersonalRecord: true });
+    expect(store.recordRun('predio', 500)).toEqual({ rankPosition: 2, best: 800, isPersonalRecord: false });
+    expect(store.recordRun('ceu', 300).isPersonalRecord).toBe(true);
+    expect(store.bestFor(p.id, 'predio')).toBe(800);
+    expect(store.bestFor(p.id, 'ceu')).toBe(300);
+    expect(store.bestFor(p.id, 'mundos')).toBe(0);
+    expect(store.ranking('predio').map((e) => e.distance)).toEqual([800, 500]);
+    expect(store.ranking('mundos')).toEqual([]);
+    expect(store.ranking('ceu')[0]).toMatchObject({ name: 'Ana', distance: 300, date: '2026-12-27' });
   });
 
-  it('apaga o ranking da versão anterior ao abrir', () => {
+  it('apaga os rankings das versões anteriores ao abrir', () => {
     const kv = memKV();
-    kv.setItem(LEGACY_KEYS[0], JSON.stringify([{ playerId: 'x', name: 'Velho', score: 9999, date: '2026-12-24' }]));
-    const store = new Store(kv);
-    expect(kv.getItem(LEGACY_KEYS[0])).toBeNull();
-    expect(store.ranking()).toEqual([]);
+    for (const k of LEGACY_KEYS) kv.setItem(k, '[]');
+    new Store(kv);
+    for (const k of LEGACY_KEYS) expect(kv.getItem(k)).toBeNull();
   });
 
   it('sobrevive a dados corrompidos', () => {
     const kv = memKV();
     kv.setItem('gods-spit:jogadores', '{quebrado');
-    kv.setItem('gods-spit:ranking-v2', '"texto"');
-    kv.setItem('gods-spit:recordes-v2', 'null');
+    kv.setItem('gods-spit:ranking-v3-predio', '"texto"');
+    kv.setItem('gods-spit:recordes-v3', 'null');
     const store = new Store(kv);
     expect(store.players()).toEqual([]);
-    expect(store.ranking()).toEqual([]);
-    expect(store.bestFor('x')).toEqual({ score: 0, distance: 0 });
+    expect(store.ranking('predio')).toEqual([]);
+    expect(store.bestFor('x', 'predio')).toBe(0);
     expect(store.addPlayer('Caio')?.name).toBe('Caio');
   });
 
-  it('som começa ligado e lembra a escolha', () => {
+  it('lembra o som e o último modo', () => {
     const store = new Store(memKV());
-    expect(store.settings().sound).toBe(true);
+    expect(store.settings()).toEqual({ sound: true, lastMode: 'predio' });
     store.setSound(false);
-    expect(store.settings().sound).toBe(false);
+    store.setLastMode('ceu');
+    expect(store.settings()).toEqual({ sound: false, lastMode: 'ceu' });
   });
 });

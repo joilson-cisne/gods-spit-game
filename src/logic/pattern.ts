@@ -1,12 +1,11 @@
 import { blockedCount } from './difficulty';
 import { switchDuration } from './lanes';
-import { DROP } from './drop';
 
 /** Tempo mínimo para perceber uma fileira e começar a trocar de lane. */
 export const REACTION = 0.3;
 
-/** Quantas trocas de lane cabem no intervalo entre duas fileiras (pior caso: gota cheia). */
-export function switchesAllowed(interval: number, switchDur = switchDuration(DROP.maxSize)): number {
+/** Quantas trocas de lane cabem no intervalo entre duas fileiras. */
+export function switchesAllowed(interval: number, switchDur = switchDuration()): number {
   return Math.max(0, Math.floor((interval - REACTION) / switchDur));
 }
 

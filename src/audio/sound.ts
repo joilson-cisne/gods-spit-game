@@ -144,6 +144,98 @@ class SoundEngine {
     this.tone(700, ctx.currentTime, 0.06, { wave: 'triangle', gain: 0.15 });
   }
 
+  /**
+   * "Fala" sem idioma: sílabas de grunhido com vogais (formantes) e entonação,
+   * tipo filme de homem das cavernas. Voz grave (Deus) ou aguda (comparsa).
+   */
+  babble(voice: 'deus' | 'comparsa', syllables = 4, mood: 'pergunta' | 'ideia' | 'normal' = 'normal'): number {
+    const ctx = this.ready();
+    const base = voice === 'deus' ? 105 : 210;
+    const dur = voice === 'deus' ? 0.2 : 0.15;
+    if (!ctx) return syllables * dur;
+    const vowels: [number, number][] = [
+      [800, 1200], // a
+      [500, 900], // o
+      [350, 800], // u
+      [500, 1700], // e
+      [300, 2200], // i
+    ];
+    let t = ctx.currentTime + 0.02;
+    for (let i = 0; i < syllables; i++) {
+      const [f1, f2] = vowels[Math.floor(Math.random() * vowels.length)];
+      const last = i === syllables - 1;
+      let p0 = base * (0.9 + Math.random() * 0.3);
+      let p1 = p0 * (0.85 + Math.random() * 0.2);
+      if (last && mood === 'pergunta') p1 = p0 * 1.6;
+      if (mood === 'ideia') {
+        p0 *= 1.2;
+        p1 = p0 * 1.3;
+      }
+      const d = dur * (last ? 1.5 : 0.8 + Math.random() * 0.5);
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(p0, t);
+      osc.frequency.exponentialRampToValueAtTime(p1, t + d);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.35, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      const out = ctx.createGain();
+      out.gain.value = 0.6;
+      for (const [f, q] of [
+        [f1, 6],
+        [f2, 9],
+      ]) {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = f * (voice === 'deus' ? 0.9 : 1.15);
+        bp.Q.value = q;
+        osc.connect(bp).connect(g);
+      }
+      g.connect(out).connect(this.master!);
+      osc.start(t);
+      osc.stop(t + d + 0.05);
+      t += d + 0.04 + Math.random() * 0.05;
+    }
+    return t - ctx.currentTime;
+  }
+
+  /** Risadinha: "ha-ha-ha" descendo. */
+  laugh(voice: 'deus' | 'comparsa'): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const base = voice === 'deus' ? 150 : 300;
+    for (let i = 0; i < 5; i++) {
+      const t = ctx.currentTime + i * 0.13 + (voice === 'deus' ? 0.06 : 0);
+      this.burst(t, 0.07, { freq: voice === 'deus' ? 900 : 1600, q: 2, gain: 0.12 });
+      this.tone(base * (1 - i * 0.06), t, 0.09, { wave: 'triangle', gain: 0.16 });
+    }
+  }
+
+  /** Batida que encerra a partida. */
+  crash(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(220, t, 0.45, { wave: 'square', to: 50, gain: 0.2 });
+    this.burst(t, 0.5, { freq: 2500, to: 300, q: 0.6, gain: 0.5 });
+  }
+
+  /** Névoa ao entrar numa nuvem. */
+  whoosh(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.burst(ctx.currentTime, 0.35, { freq: 500, to: 2500, q: 0.7, gain: 0.25 });
+  }
+
+  /** Bip curto ao trocar de mundo/fase. */
+  chime(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [0, 4, 7].forEach((n, i) => this.tone(NOTE(n + 12), t + i * 0.08, 0.25, { wave: 'triangle', gain: 0.15 }));
+  }
+
   startMusic(): void {
     if (this.musicTimer !== null) return;
     this.unlock();

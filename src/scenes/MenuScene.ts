@@ -54,7 +54,7 @@ export class MenuScene extends Phaser.Scene {
     );
 
     this.add
-      .text(cx, GAME_H - 26, 'Toque na esquerda ou na direita. Vá o mais longe que der.', {
+      .text(cx, GAME_H - 26, 'Toque na esquerda ou na direita. Bateu, acabou.', {
         fontFamily: FONT,
         fontSize: '14px',
         color: '#dfeaf5',
@@ -70,6 +70,6 @@ export class MenuScene extends Phaser.Scene {
       this.scene.start('players', { thenPlay: true });
       return;
     }
-    this.scene.start('game');
+    this.scene.start('modes');
   }
 }

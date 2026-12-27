@@ -6,6 +6,7 @@ import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
+import { ModeSelectScene } from './scenes/ModeSelectScene';
 import { PlayersScene } from './scenes/PlayersScene';
 import { RankingScene } from './scenes/RankingScene';
 
@@ -18,7 +19,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   render: { antialias: true },
-  scene: [BootScene, MenuScene, PlayersScene, RankingScene, GameScene, GameOverScene],
+  scene: [BootScene, MenuScene, PlayersScene, RankingScene, ModeSelectScene, GameScene, GameOverScene],
 });
 
 sound.setEnabled(store.settings().sound);
