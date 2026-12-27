@@ -291,7 +291,7 @@ async function main() {
   type Shot = { name: string; when: (gs: AnyScene, secs: number) => boolean };
   type Clip = { from: (gs: AnyScene, secs: number) => boolean; len: number };
 
-  const playRun = async (opts: { skill: number; mode?: 'full' | 'passive'; shots?: Shot[]; clips?: Clip[]; invincibleUntil?: number }) => {
+  const playRun = async (opts: { skill: number; mode?: 'full' | 'passive'; shots?: Shot[]; clips?: Clip[]; invincibleUntil?: number; endShots?: string }) => {
     const gs = sceneOf('game');
     let maxSpeed = 0;
     let frames = 0;
@@ -364,14 +364,31 @@ async function main() {
       maxSpeedKmh: Math.round(maxSpeed * 0.2),
       fogs,
       music: `${themes.join('>')} ${Math.round(minBpm)}-${Math.round(maxBpm)}bpm`,
-    } as RunStats & { invincibleHits?: number; music: string };
+    } as RunStats & { invincibleHits?: number; music: string; endSeconds?: number };
     if (opts.invincibleUntil) stats.invincibleHits = invHits;
     delete gs.finish; // volta ao método da classe (a cena é reaproveitada entre partidas)
-    const wasRecording = clipOn || clipEnd >= 0;
+    const wasRecording = clipOn || clipEnd >= 0 || !!opts.endShots;
     if (wasRecording) clipStart();
-    seconds(1.2, clipOn);
+    // fim: respingo na tela, comemoração e só então o painel
+    let endT = 0;
     const go = sceneOf('gameover');
+    const endTaken = new Set<string>();
+    while (!go.sys.isActive() && endT < 7) {
+      step(1, clipOn);
+      endT += 1 / 60;
+      if (opts.endShots) {
+        if (endT > 0.9 && !endTaken.has('a')) {
+          endTaken.add('a');
+          shot(`${opts.endShots}-respingo.png`);
+        }
+        if (endT > 2.8 && !endTaken.has('b')) {
+          endTaken.add('b');
+          shot(`${opts.endShots}-comemoracao.png`);
+        }
+      }
+    }
     if (!go.sys.isActive()) throw new Error('gameover scene not active');
+    stats.endSeconds = Math.round(endT * 10) / 10;
     seconds(1.6, clipOn);
     await clipStop();
     return stats;
@@ -386,6 +403,38 @@ async function main() {
   const any = (list: AnyScene[], f: (o: AnyScene) => boolean) => list.some(f);
 
   const results: Record<string, unknown> = {};
+
+  if (process.env.GALLERY) {
+    // folha com todas as texturas, para revisar a arte
+    const keys = game.textures.getTextureKeys().filter((k: string) => !k.startsWith('__'));
+    const { createCanvas, ImageData: NImageData } = require('@napi-rs/canvas');
+    const cols = 8;
+    const cell = 130;
+    const sheet = createCanvas(cols * cell, Math.ceil(keys.length / cols) * cell);
+    const c2 = sheet.getContext('2d');
+    c2.fillStyle = '#5a7fb0';
+    c2.fillRect(0, 0, sheet.width, sheet.height);
+    keys.forEach((k: string, i: number) => {
+      const src = game.textures.get(k).getSourceImage();
+      const sc = Math.min(1.6, (cell - 20) / Math.max(src.width, src.height));
+      const x = (i % cols) * cell + (cell - src.width * sc) / 2;
+      const y = Math.floor(i / cols) * cell + (cell - 14 - src.height * sc) / 2;
+      try {
+        const id = src.getContext('2d').getImageData(0, 0, src.width, src.height);
+        const tmp = createCanvas(src.width, src.height);
+        tmp.getContext('2d').putImageData(new NImageData(Uint8ClampedArray.from(id.data), src.width, src.height), 0, 0);
+        c2.drawImage(tmp, x, y, src.width * sc, src.height * sc);
+      } catch (e) {
+        console.log('gallery skip', k, String(e));
+      }
+      c2.fillStyle = '#fff';
+      c2.font = '11px sans-serif';
+      c2.fillText(k, (i % cols) * cell + 4, Math.floor(i / cols) * cell + cell - 4);
+    });
+    fs.writeFileSync(path.join(OUT, 'gallery.png'), sheet.toBuffer('image/png'));
+    console.log('gallery', keys.length);
+    process.exit(0);
+  }
 
   // ---- menu
   step(30, true);
@@ -448,6 +497,7 @@ async function main() {
   results.phaseAfterPreamble = sceneOf('game').phase;
   media.predio = await playRun({
     skill: 1,
+    endShots: 'predio-7',
     invincibleUntil: 2200,
     clips: [{ from: () => true, len: 11 }, { from: (gs) => gs.meters > 2050, len: 6 }],
     shots: [

@@ -3,6 +3,7 @@ import { sound } from '../audio/sound';
 import { DROP_R, GAME_H, GAME_W, LANES, LANE_W, M_PER_PX } from '../config';
 import { DROP_TEX_R } from '../art/textures';
 import { CharacterFace } from '../art/face';
+import { TEXTURE_CAUSE, VARIANTS } from '../art/art';
 import { worldAt } from '../logic/worlds';
 import { phaseAt } from '../logic/daycycle';
 import { gridRowAtOrBelow } from '../logic/city';
@@ -41,11 +42,14 @@ interface Crosser {
   t: number;
   /** Lane onde ele estará quando a gota passar (previsão). */
   lane: number;
+  /** Textura base (pássaro, morcego ou avião sorteado). */
+  tex: string;
 }
 
 /** Obstáculo parado numa lane (ar-condicionado, pedra, estalactite, lava, balão). */
 interface Static {
   kind: StaticKind;
+  tex: string;
   sprite: Phaser.GameObjects.Image;
   lane: number;
   y: number;
@@ -129,6 +133,13 @@ export class GameScene extends Phaser.Scene {
   private arrows!: Phaser.GameObjects.Graphics;
   private splash!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private droplets!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private endFaces: CharacterFace[] = [];
+  private endDrips: { x: number; y: number; w: number; len: number; v: number }[] = [];
+  private endGfx?: Phaser.GameObjects.Graphics;
+  private endSplat?: Phaser.GameObjects.Image;
+  private overLaunched = false;
+  private endData?: GameOverData;
   private speedLines!: Phaser.GameObjects.Graphics;
   private lines: { x: number; y: number; len: number }[] = [];
 
@@ -174,6 +185,20 @@ export class GameScene extends Phaser.Scene {
       })
       .setDepth(19);
     this.trail.startFollow(this.dropSprite);
+    // gotinhas que se soltam da gota: caem um pouco mais devagar, então ficam para trás
+    this.droplets = this.add
+      .particles(0, 0, 'droplet', {
+        frequency: 85,
+        lifespan: { min: 320, max: 620 },
+        speedX: { min: -70, max: 70 },
+        speedY: { onEmit: () => this.vy * Phaser.Math.FloatBetween(0.72, 0.93) },
+        scale: { start: 0.85, end: 0.25 },
+        alpha: { start: 1, end: 0 },
+        emitZone: { type: 'random', source: new Phaser.Geom.Circle(0, 0, 13) } as Phaser.Types.GameObjects.Particles.EmitZoneData,
+        emitting: false,
+      })
+      .setDepth(19);
+    this.droplets.startFollow(this.dropSprite, 0, -4);
 
     this.speedLines = this.add.graphics().setScrollFactor(0).setDepth(18);
     this.lines = Array.from({ length: 16 }, () => ({
@@ -225,6 +250,12 @@ export class GameScene extends Phaser.Scene {
     this.fogT = 0;
     this.cause = '';
     this.camLift = 110;
+    this.endFaces = [];
+    this.endDrips = [];
+    this.endGfx = undefined;
+    this.endSplat = undefined;
+    this.overLaunched = false;
+    this.endData = undefined;
   }
 
   private press(dir: -1 | 1): void {
@@ -232,8 +263,14 @@ export class GameScene extends Phaser.Scene {
       this.startSpit();
       return;
     }
+    if (this.phase === 'fim') {
+      if (this.endData && !this.overLaunched) this.launchGameOver();
+      return;
+    }
     if (this.phase !== 'queda') return;
     this.mover.press(dir, this.vy);
+    // ao trocar de lane, algumas gotinhas escapam para o lado de trás
+    this.droplets.emitParticleAt(this.dropX - dir * 10, this.dropY - 4, 3);
   }
 
   // ---------- preâmbulo ----------
@@ -419,6 +456,7 @@ export class GameScene extends Phaser.Scene {
           this.time.delayedCall(350, () => {
             this.phase = 'queda';
             this.trail.start();
+            this.droplets.start();
             this.startMusicFor(this.meters);
           });
         },
@@ -566,7 +604,9 @@ export class GameScene extends Phaser.Scene {
       this.comparsa.update(fdt);
     }
     if (this.phase === 'fim') {
-      this.updateFog(deltaMs / 1000);
+      this.updateFog(fdt);
+      for (const f of this.endFaces) f.update(fdt);
+      this.updateDrips(fdt);
       return;
     }
     if (this.phase !== 'queda') {
@@ -620,10 +660,14 @@ export class GameScene extends Phaser.Scene {
     const s = DROP_R / DROP_TEX_R;
     const stretch = 1 + Math.min(0.3, this.vy / 2500);
     const tilt = this.mover.moving ? (this.mover.x < laneX(this.mover.lane) ? 0.25 : -0.25) : 0;
+    // a gota balança como água: estica e achata o tempo todo, e treme mais na troca de lane
+    const tt = this.time.now / 1000;
+    const wob = Math.sin(tt * 13) * 0.05 + Math.sin(tt * 7.3) * 0.03 + (this.mover.moving ? 0.06 : 0);
+    const sway = Math.sin(tt * 5.1) * 0.05;
     this.dropSprite
       .setPosition(this.dropX, this.dropY)
-      .setScale(s / Math.sqrt(stretch), s * stretch)
-      .setRotation(tilt);
+      .setScale((s / Math.sqrt(stretch)) * (1 + wob), s * stretch * (1 - wob * 0.8))
+      .setRotation(tilt + sway);
   }
 
   private updateFog(dt: number): void {
@@ -696,11 +740,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnStatic(kind: StaticKind, lane: number, y: number): void {
-    const tex = kind === 'pedra' ? `pedra${Phaser.Math.Between(0, 2)}` : STATIC_TEX[kind];
+    const list = (VARIANTS as Record<string, readonly string[]>)[kind] ?? [STATIC_TEX[kind]];
+    const tex = Phaser.Utils.Array.GetRandom(list as string[]);
     const sprite = this.add.image(laneX(lane), y, tex).setDepth(kind === 'balao' ? 15 : 6);
-    if (kind === 'pedra') sprite.setFlipX(Math.random() < 0.5);
+    if (kind === 'pedra' || tex === 'obsidiana') sprite.setFlipX(Math.random() < 0.5);
+    if (tex === 'pipa') this.tweens.add({ targets: sprite, angle: { from: -10, to: 10 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     if (kind === 'lava') this.tweens.add({ targets: sprite, scale: 1.08, duration: 420, yoyo: true, repeat: -1 });
-    this.statics.push({ kind, sprite, lane, y, t: Math.random() * 6 });
+    this.statics.push({ kind, tex, sprite, lane, y, t: Math.random() * 6 });
   }
 
   /**
@@ -713,15 +759,27 @@ export class GameScene extends Phaser.Scene {
     const vx = fromLeft ? speed : -speed;
     const tArrive = this.timeToFall(y - this.dropY);
     const x = laneX(target) - vx * tArrive;
-    const tex = kind === 'aviao' ? 'plane' : kind === 'morcego' ? 'bat0' : 'bird0';
-    const sprite = this.add.image(x, y, tex).setDepth(15).setFlipX(!fromLeft);
-    this.crossers.push({ kind, sprite, vx, baseY: y, t: Math.random() * 6, lane: target });
+    const tex = this.crosserTexture(kind, y);
+    const first = kind === 'aviao' ? tex : `${tex}0`;
+    const sprite = this.add.image(x, y, first).setDepth(15).setFlipX(!fromLeft);
+    this.crossers.push({ kind, sprite, vx, baseY: y, t: Math.random() * 6, lane: target, tex });
+  }
+
+  /** Sorteia qual pássaro, morcego ou avião aparece, conforme o modo e a região. */
+  private crosserTexture(kind: CrossKind, y: number): string {
+    if (kind === 'aviao') return Phaser.Utils.Array.GetRandom([...VARIANTS.aviao]);
+    if (kind === 'morcego') return Phaser.Utils.Array.GetRandom([...VARIANTS.morcego]);
+    const m = y * M_PER_PX;
+    let list: readonly string[] = VARIANTS.passaroCeu;
+    if (this.mode.id === 'predio') list = VARIANTS.passaroPredio;
+    else if (this.mode.id === 'mundos' && worldAt(m).id === 'cidade') list = VARIANTS.passaroCidade;
+    return Phaser.Utils.Array.GetRandom([...list]);
   }
 
   private armWindow(lane: number, y: number): void {
     const x = laneX(lane);
     const lit = this.add.image(x, y - 2, 'window-lit').setDepth(4).setAlpha(0);
-    const person = this.add.image(x, y + 6, 'person-window').setDepth(4.5).setVisible(false);
+    const person = this.add.image(x, y + 6, Phaser.Utils.Array.GetRandom([...VARIANTS.pessoa])).setDepth(4.5).setVisible(false);
     this.windows.push({ lane, y, state: 'escura', timer: 0, lit, person });
   }
 
@@ -759,12 +817,15 @@ export class GameScene extends Phaser.Scene {
       s.x += o.vx * dt;
       if (o.kind === 'passaro') {
         s.y = o.baseY + Math.sin(o.t * 3) * 6;
-        s.setTexture(Math.floor(o.t / 0.14) % 2 === 0 ? 'bird0' : 'bird1');
+        s.setTexture(`${o.tex}${Math.floor(o.t / 0.14) % 2}`);
       } else if (o.kind === 'morcego') {
         s.y = o.baseY + Math.sin(o.t * 5) * 7;
-        s.setTexture(Math.floor(o.t / 0.1) % 2 === 0 ? 'bat0' : 'bat1');
+        s.setTexture(`${o.tex}${Math.floor(o.t / 0.1) % 2}`);
+      } else if (o.tex === 'teco') {
+        s.setTexture(Math.floor(o.t / 0.05) % 2 === 0 ? 'teco' : 'teco1');
+        s.y = o.baseY + Math.sin(o.t * 2) * 3;
       }
-      if (this.phase === 'queda' && this.hitsCrosser(o)) this.finish(o.kind);
+      if (this.phase === 'queda' && this.hitsCrosser(o)) this.finish(o.kind, o.tex);
     }
     this.crossers = this.crossers.filter((o) => {
       const gone = o.sprite.y < top || (o.vx > 0 && o.sprite.x > GAME_W + 2000) || (o.vx < 0 && o.sprite.x < -2000);
@@ -776,8 +837,11 @@ export class GameScene extends Phaser.Scene {
   private hitsCrosser(o: Crosser): boolean {
     const s = o.sprite;
     const r = this.dropR;
-    if (o.kind === 'aviao') return circleRect(this.dropX, this.dropY, r, s.x - 50, s.y - 10, 100, 20);
-    return circleCircle(this.dropX, this.dropY, r, s.x, s.y, 15);
+    if (o.kind === 'aviao') {
+      const w = o.tex === 'teco' ? 80 : 100;
+      return circleRect(this.dropX, this.dropY, r, s.x - w / 2, s.y - 10, w, 22);
+    }
+    return circleCircle(this.dropX, this.dropY, r, s.x, s.y, 16);
   }
 
   private updateStatics(dt: number): void {
@@ -786,7 +850,7 @@ export class GameScene extends Phaser.Scene {
       o.t += dt;
       const s = o.sprite;
       if (o.kind === 'balao') s.y = o.y + Math.sin(o.t * 1.6) * 5;
-      if (this.phase === 'queda' && this.hitsStatic(o)) this.finish(o.kind);
+      if (this.phase === 'queda' && this.hitsStatic(o)) this.finish(o.kind, o.tex);
     }
     this.statics = this.statics.filter((o) => {
       if (o.sprite.y > top) return true;
@@ -800,7 +864,7 @@ export class GameScene extends Phaser.Scene {
     const r = this.dropR;
     const w = s.width * 0.8;
     const h = s.height * 0.8;
-    if (o.kind === 'pedra' || o.kind === 'lava') return circleCircle(this.dropX, this.dropY, r, s.x, s.y, Math.min(w, h) / 2);
+    if ((o.kind === 'pedra' && o.tex !== 'osso') || o.tex === 'lava') return circleCircle(this.dropX, this.dropY, r, s.x, s.y, Math.min(w, h) / 2);
     return circleRect(this.dropX, this.dropY, r, s.x - w / 2, s.y - h / 2, w, h);
   }
 
@@ -837,16 +901,17 @@ export class GameScene extends Phaser.Scene {
   // ---------- fim ----------
 
   /** Bateu, acabou. */
-  private finish(what: string): void {
+  private finish(what: string, tex = ''): void {
     if (this.phase !== 'queda') return;
     this.phase = 'fim';
-    this.cause = CAUSE[what] ?? 'Bateu!';
+    this.cause = TEXTURE_CAUSE[tex] ?? CAUSE[what] ?? 'Bateu!';
     sound.stopMusic();
     sound.crash();
     this.trail.stop();
     this.arrows.clear();
     this.fogT = 0;
     this.splash.explode(26, this.dropX, this.dropY);
+    this.droplets.stop();
     this.cameras.main.shake(260, 0.02);
     this.dropSprite.setVisible(false);
     this.events.emit('crashed', what);
@@ -854,19 +919,124 @@ export class GameScene extends Phaser.Scene {
       .text(GAME_W / 2, GAME_H * 0.45, this.cause, { fontFamily: FONT, fontSize: '28px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(110)
+      .setDepth(140)
       .setStroke('#7a1010', 6)
       .setScale(0.4);
     this.tweens.add({ targets: t, scale: 1, duration: 220, ease: 'Back.Out' });
-    const data: GameOverData = {
+    this.endData = {
       mode: this.mode.id,
       distance: this.meters,
       seconds: Math.round(this.elapsed),
       cause: this.cause,
     };
-    this.time.delayedCall(1100, () => {
-      t.destroy();
-      this.scene.launch('gameover', data);
+    // 1) o cuspe gruda na tela e escorre
+    this.time.delayedCall(230, () => this.splatOnScreen());
+    // 2) fechamento: Deus e o comparsa comemorando
+    this.time.delayedCall(1700, () => {
+      this.tweens.add({ targets: t, alpha: 0, duration: 300, onComplete: () => t.destroy() });
+      this.playEnding();
     });
+    // 3) painel do fim (um toque adianta)
+    this.time.delayedCall(4300, () => this.launchGameOver());
+  }
+
+  /** O respingo aparece onde a gota estava, como se tivesse batido no vidro da tela. */
+  private splatOnScreen(): void {
+    const camY = this.cameras.main.scrollY;
+    const sx = Phaser.Math.Clamp(this.dropX, 140, GAME_W - 140);
+    const sy = Phaser.Math.Clamp(this.dropY - camY, 180, GAME_H - 320);
+    sound.splat();
+    const img = this.add.image(sx, sy, 'splat').setScrollFactor(0).setDepth(130).setScale(0.15).setAngle(Phaser.Math.Between(-25, 25));
+    this.endSplat = img;
+    this.tweens.add({ targets: img, scale: 0.95, duration: 200, ease: 'Back.Out' });
+    this.tweens.add({ targets: img, y: sy + 40, scaleY: 1.03, delay: 260, duration: 2600, ease: 'Sine.In' });
+    this.endGfx = this.add.graphics().setScrollFactor(0).setDepth(131);
+    this.endDrips = Array.from({ length: 5 }, (_, i) => ({
+      x: sx - 100 + i * 50 + Phaser.Math.Between(-10, 10),
+      y: sy + 80 + Math.sin(i * 1.7) * 25,
+      w: Phaser.Math.Between(18, 30),
+      len: 0,
+      v: Phaser.Math.Between(15, 45),
+    }));
+    this.cameras.main.flash(120, 140, 200, 255);
+  }
+
+  /** Escorridos: descem cada vez mais rápido, com uma bolinha na ponta. */
+  private updateDrips(dt: number): void {
+    const g = this.endGfx;
+    if (!g) return;
+    g.clear();
+    const off = this.endSplat ? this.endSplat.y - (this.endSplat.getData('y0') ?? this.endSplat.y) : 0;
+    if (this.endSplat && this.endSplat.getData('y0') === undefined) this.endSplat.setData('y0', this.endSplat.y);
+    const alpha = this.endSplat ? this.endSplat.alpha : 1;
+    for (const d of this.endDrips) {
+      d.v += dt * 45;
+      d.len += d.v * dt;
+      const top = d.y + off;
+      g.fillStyle(0x3aa6ea, 0.9 * alpha);
+      g.fillRoundedRect(d.x - d.w / 2, top, d.w, d.len, d.w / 2);
+      g.fillCircle(d.x, top + d.len, d.w * 0.68);
+      g.fillStyle(0xc8f2ff, 0.7 * alpha);
+      g.fillRect(d.x - d.w * 0.25, top + 6, 2.5, Math.max(0, d.len - 10));
+      g.fillCircle(d.x - d.w * 0.2, top + d.len - d.w * 0.2, d.w * 0.16);
+    }
+  }
+
+  /** Deus e o comparsa aparecem rindo e comemorando a cusparada certeira. */
+  private playEnding(): void {
+    const bg = this.add.rectangle(0, 0, GAME_W, GAME_H, this.mode.skyColor(0), 1).setOrigin(0).setScrollFactor(0).setDepth(125).setAlpha(0);
+    this.tweens.add({ targets: bg, alpha: 1, duration: 400 });
+    const clouds = [0, 1, 2, 3, 4].map((i) =>
+      this.add.image(-20 + i * 130, 470 + (i % 2) * 20, 'cloud').setScale(1.1).setScrollFactor(0).setDepth(126).setAlpha(0),
+    );
+    this.tweens.add({ targets: clouds, alpha: 1, duration: 400 });
+    const god = new CharacterFace(this, 'deus', GAME_W / 2, 400);
+    god.container.setScrollFactor(0).setDepth(127).setAlpha(0);
+    god.snap('rindo');
+    const pal = new CharacterFace(this, 'comparsa', GAME_W + 80, 230);
+    pal.container.setScrollFactor(0).setDepth(128);
+    pal.snap('rindo');
+    this.endFaces = [god, pal];
+    this.tweens.add({ targets: god.container, alpha: 1, duration: 300 });
+    this.tweens.add({ targets: pal.container, x: GAME_W - 90, duration: 500, ease: 'Back.Out' });
+    // o comparsa dá uma cambalhota de alegria
+    this.tweens.add({ targets: pal.container, angle: 360, delay: 500, duration: 650, ease: 'Cubic.InOut' });
+    this.tweens.add({ targets: god.container, y: 392, duration: 120, yoyo: true, repeat: 9 });
+    this.time.delayedCall(250, () => {
+      const p1 = sound.say('deus', 'Ha-ha-ha-ha-ha!', { laugh: true });
+      god.speak(p1);
+    });
+    this.time.delayedCall(420, () => {
+      const p2 = sound.say('comparsa', 'Hi-hi-hi-hi-hi-hi!', { laugh: true });
+      pal.speak(p2);
+    });
+    const score = this.add
+      .text(GAME_W / 2, 610, `Ptuí! ${this.endData?.distance ?? this.meters} m`, { fontFamily: FONT, fontSize: '40px', color: '#ffffff', fontStyle: 'bold' })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(129)
+      .setStroke('#1d3b8f', 8)
+      .setScale(0.3);
+    this.tweens.add({ targets: score, scale: 1, delay: 300, duration: 300, ease: 'Back.Out' });
+    this.tweens.add({ targets: score, alpha: 0, delay: 2300, duration: 300 });
+    // o respingo do vidro vai sumindo
+    if (this.endSplat) this.tweens.add({ targets: this.endSplat, alpha: 0, delay: 250, duration: 900 });
+  }
+
+  /** Mostra o painel do fim; os dois sobem para o topo e continuam rindo. */
+  private launchGameOver(): void {
+    if (this.overLaunched || !this.endData) return;
+    this.overLaunched = true;
+    if (this.endFaces.length === 0) this.playEnding();
+    const [god, pal] = this.endFaces;
+    this.tweens.killTweensOf(god.container);
+    this.tweens.killTweensOf(pal.container);
+    this.tweens.add({ targets: god.container, x: GAME_W / 2 - 40, y: 96, scale: 0.42, alpha: 1, duration: 450, ease: 'Sine.InOut' });
+    this.tweens.add({ targets: pal.container, x: GAME_W / 2 + 95, y: 70, scale: 0.5, angle: 0, duration: 450, ease: 'Sine.InOut' });
+    this.time.delayedCall(500, () => {
+      this.tweens.add({ targets: god.container, y: 90, duration: 160, yoyo: true, repeat: -1 });
+      this.tweens.add({ targets: pal.container, y: 64, duration: 200, yoyo: true, repeat: -1 });
+    });
+    this.scene.launch('gameover', this.endData);
   }
 }

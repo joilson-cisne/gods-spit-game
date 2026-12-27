@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { makeArtTextures } from '../art/art';
 import { makeTextures } from '../art/textures';
 
 export class BootScene extends Phaser.Scene {
@@ -8,6 +9,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     makeTextures(this);
+    makeArtTextures(this);
     this.scene.start('menu');
   }
 }

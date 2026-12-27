@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W } from '../config';
+import { CharacterFace } from '../art/face';
 import { store } from '../state';
 import { addSkyBackdrop } from '../ui/backdrop';
 import { FONT, makeButton, setButtonLabel } from '../ui/button';
@@ -13,8 +14,13 @@ export class MenuScene extends Phaser.Scene {
     addSkyBackdrop(this);
     const cx = GAME_W / 2;
 
-    const god = this.add.image(cx, 200, 'god').setScale(0.62);
-    this.tweens.add({ targets: god, y: 192, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    const god = new CharacterFace(this, 'deus', cx, 222);
+    god.container.setScale(0.58);
+    god.setExpression('maroto');
+    const tick = (_t: number, d: number) => god.update(Math.min(d / 1000, 0.05));
+    this.events.on('update', tick);
+    this.events.once('shutdown', () => this.events.off('update', tick));
+    this.tweens.add({ targets: god.container, y: 214, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     this.add.image(cx - 110, 300, 'cloud').setScale(0.9);
     this.add.image(cx + 110, 306, 'cloud').setScale(0.9);
 

@@ -25,7 +25,7 @@ export class GameOverScene extends Phaser.Scene {
     const record = store.recordRun(data.mode, data.distance);
     const player = store.currentPlayer();
 
-    this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x0e1a3d, 0.55);
+    this.add.rectangle(GAME_W / 2, (GAME_H + 150) / 2, GAME_W, GAME_H - 150, 0x0e1a3d, 0.4);
     const cx = GAME_W / 2;
     const top = GAME_H / 2 - 270;
     const panel = this.add.graphics();

@@ -398,6 +398,16 @@ class SoundEngine {
     return plan;
   }
 
+  /** Respingo grudando na tela. */
+  splat(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.burst(t, 0.35, { freq: 900, to: 200, q: 0.8, gain: 0.6, type: 'lowpass' });
+    this.tone(320, t, 0.22, { wave: 'sine', to: 90, gain: 0.35 });
+    this.tone(700, t + 0.02, 0.12, { wave: 'triangle', to: 1400, gain: 0.12 });
+  }
+
   crash(): void {
     const ctx = this.ready();
     if (!ctx) return;

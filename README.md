@@ -31,6 +31,8 @@ São três fundos para a mesma queda. Cada um tem o seu ranking.
 - A velocidade não para de subir, e a música acelera junto. Cada mundo, fase do dia ou quilômetro de prédio tem a sua música.
 - Aviões, pássaros e morcegos atravessam as lanes; uma seta na borda da tela mostra de que lado vêm.
 - Nuvem não mata: ela só tapa a visão por um instante.
+- Cada mundo tem obstáculos variados: seis tipos de pássaro, morcegos, jato e teco-teco, pedras, fósseis, ossos, cristais, obsidiana, vasos, antenas, balões e pipas.
+- Quando a gota bate, o cuspe estoura na tela e escorre, e Deus e o comparsa comemoram antes do placar.
 - Sempre sobra pelo menos uma lane livre que dá para alcançar.
 - **Esc** volta ao menu durante a partida.
 
@@ -73,7 +75,7 @@ Cada push na `main` roda os testes, gera a versão final e publica no GitHub Pag
 - `src/logic/`: regras do jogo sem Phaser (lanes, velocidade, fileiras de obstáculos sempre com saída, cidade, mundos, ciclo do dia, ranking). É o que os testes cobrem.
 - `src/modes/`: o que muda de um modo para outro (fundo, obstáculos, nomes das regiões).
 - `src/scenes/`: telas do jogo (Phaser 3).
-- `src/art/`: toda a arte, desenhada no código.
+- `src/art/`: toda a arte, desenhada no código (curvas com contorno e sombra em `draw.ts`, obstáculos em `art.ts`, rostos animados em `face.ts`).
 - `src/audio/`: todo o som, sintetizado no código. Não há imagens nem sons de fora.
 - `src/ui/`: botões, fundo das telas de menu e a caixa de nome.
 - `tools/playtest.ts`: o teste automático com piloto.
