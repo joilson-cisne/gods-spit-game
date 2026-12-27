@@ -47,6 +47,41 @@ process.on('uncaughtException', (e) => {
   origError(e);
 });
 
+
+// Placa de som de mentira: o jogo roda o código de som de verdade, e qualquer
+// valor inválido (NaN, tempo negativo, rampa exponencial para zero) vira erro.
+const audioStats = { nodes: 0, events: 0, bad: [] as string[] };
+let simNow = 0;
+const chk = (what: string, ...vals: number[]) => {
+  audioStats.events++;
+  for (const v of vals) if (!Number.isFinite(v)) audioStats.bad.push(`${what}: ${v}`);
+};
+class MockParam {
+  value = 0;
+  setValueAtTime(v: number, t: number) { chk('setValueAtTime', v, t); if (t < 0) audioStats.bad.push('neg time'); return this; }
+  linearRampToValueAtTime(v: number, t: number) { chk('linearRamp', v, t); return this; }
+  exponentialRampToValueAtTime(v: number, t: number) { chk('expRamp', v, t); if (v <= 0) audioStats.bad.push('expRamp to ' + v); return this; }
+  setTargetAtTime(v: number, t: number, c: number) { chk('setTarget', v, t, c); if (c <= 0) audioStats.bad.push('setTarget const ' + c); return this; }
+  cancelScheduledValues() { return this; }
+}
+const node = (extra: Record<string, unknown> = {}) => {
+  audioStats.nodes++;
+  return { connect: (n: unknown) => n, disconnect: () => {}, start: (t = 0) => chk('start', t), stop: (t = 0) => chk('stop', t), ...extra };
+};
+class MockAudioContext {
+  state = 'running';
+  sampleRate = 44100;
+  destination = {};
+  get currentTime() { return simNow; }
+  resume() { return Promise.resolve(); }
+  createGain() { return node({ gain: new MockParam() }); }
+  createOscillator() { return node({ type: 'sine', frequency: new MockParam(), detune: new MockParam() }); }
+  createBiquadFilter() { return node({ type: 'lowpass', frequency: new MockParam(), Q: new MockParam(), gain: new MockParam() }); }
+  createBufferSource() { return node({ buffer: null, playbackRate: new MockParam() }); }
+  createBuffer(_c: number, len: number) { return { getChannelData: () => new Float32Array(len) }; }
+}
+(dom.window as unknown as Record<string, unknown>).AudioContext = MockAudioContext;
+
 const phaserMain = require.resolve('phaser', { paths: [GAME_DIR] });
 const PhaserDist = require(path.join(path.dirname(phaserMain), '../dist/phaser.js'));
 require.cache[phaserMain] = { id: phaserMain, filename: phaserMain, loaded: true, exports: PhaserDist } as never;
@@ -64,6 +99,8 @@ async function main() {
   const { GameOverScene } = await import(`${GAME_DIR}/src/scenes/GameOverScene.ts`);
   const { ModeSelectScene } = await import(`${GAME_DIR}/src/scenes/ModeSelectScene.ts`);
   const { GAME_W, GAME_H } = await import(`${GAME_DIR}/src/config.ts`);
+  const { sound: soundEngine, THEMES } = await import(`${GAME_DIR}/src/audio/sound.ts`);
+  const se = soundEngine as AnyScene;
   const { laneX } = await import(`${GAME_DIR}/src/logic/lanes.ts`);
   const { LANES } = await import(`${GAME_DIR}/src/config.ts`);
 
@@ -91,12 +128,15 @@ async function main() {
   // Phaser's TweenManager uses Date.now(): drive it with the simulated clock.
   const simBase = Date.now();
   Date.now = () => simBase + t;
+  const syncAudio = () => (simNow = t / 1000);
   let ffmpeg: ChildProcessWithoutNullStreams | null = null;
   let frameN = 0;
 
   const step = (n = 1, render = false) => {
     for (let i = 0; i < n; i++) {
       t += DT;
+      syncAudio();
+      if (se.musicTimer !== null) se.scheduleMusic(); // o setInterval real não acompanha o tempo simulado
       if (render || ffmpeg) {
         game.step(t, DT);
         if (ffmpeg && frameN++ % 2 === 0) ffmpeg.stdin.write(rawFrame());
@@ -271,6 +311,9 @@ async function main() {
       };
     }
     const pendingClips = [...(opts.clips ?? [])];
+    const themes: string[] = [];
+    let maxBpm = 0;
+    let minBpm = Infinity;
     let clipEnd = -1;
     while (gs.phase !== 'fim') {
       const secs = frames / 60;
@@ -292,6 +335,12 @@ async function main() {
       if (fogOn && !lastFog) fogs++;
       lastFog = fogOn;
       maxSpeed = Math.max(maxSpeed, gs.vy);
+      if (gs.phase === 'queda' && se.musicTimer !== null) {
+        const name = Object.keys(THEMES).find((k) => THEMES[k] === se.theme) ?? '?';
+        if (themes[themes.length - 1] !== name) themes.push(name);
+        maxBpm = Math.max(maxBpm, se.musicBpm);
+        minBpm = Math.min(minBpm, se.musicBpm);
+      }
       for (const sh of opts.shots ?? []) {
         if (!taken.has(sh.name) && gs.phase === 'queda' && sh.when(gs, secs)) {
           taken.add(sh.name);
@@ -314,7 +363,8 @@ async function main() {
       cause: gs.cause,
       maxSpeedKmh: Math.round(maxSpeed * 0.2),
       fogs,
-    };
+      music: `${themes.join('>')} ${Math.round(minBpm)}-${Math.round(maxBpm)}bpm`,
+    } as RunStats & { invincibleHits?: number; music: string };
     if (opts.invincibleUntil) stats.invincibleHits = invHits;
     delete gs.finish; // volta ao método da classe (a cena é reaproveitada entre partidas)
     const wasRecording = clipOn || clipEnd >= 0;
@@ -378,13 +428,23 @@ async function main() {
   // ---- Prédio infinito, com preâmbulo inteiro filmado
   pickMode('predio');
   clipStart();
-  seconds(2.8, true);
-  shot('predio-1-preambulo.png');
-  seconds(2.1, true);
-  shot('predio-2-tramando.png');
-  seconds(1.4, true);
+  // momentos do preâmbulo: chamada, cochicho, Deus pensando, sorriso maldoso, risada, bochecha cheia
+  const preShots: [number, string][] = [
+    [1.1, 'predio-1-preambulo'],
+    [2.6, 'predio-2-cochicho'],
+    [4.0, 'predio-2b-pensando'],
+    [5.3, 'predio-2c-malvado'],
+    [6.6, 'predio-2d-rindo'],
+    [8.0, 'predio-2e-bochecha'],
+  ];
+  let pre = 0;
+  for (const [at, name] of preShots) {
+    seconds(at - pre, true);
+    pre = at;
+    shot(`${name}.png`);
+  }
   results.preambleSoundOk = true;
-  seconds(2.8, true);
+  for (let i = 0; i < 300 && sceneOf('game').phase !== 'queda'; i++) step(1, true);
   results.phaseAfterPreamble = sceneOf('game').phase;
   media.predio = await playRun({
     skill: 1,
@@ -502,6 +562,8 @@ async function main() {
   // jsdom não implementa window.focus(); isso não é erro do jogo.
   const realErrors = errors.filter((e) => !e.includes('Not implemented'));
   results.errors = realErrors;
+  results.audio = { nodes: audioStats.nodes, events: audioStats.events, bad: audioStats.bad.slice(0, 20), badCount: audioStats.bad.length };
+  if (audioStats.bad.length) realErrors.push('audio: ' + audioStats.bad.slice(0, 5).join('; '));
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results, null, 2));
   game.destroy(true);

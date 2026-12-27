@@ -26,9 +26,9 @@ São três fundos para a mesma queda. Cada um tem o seu ranking.
 - A tela tem 3 lanes verticais (dá para mudar em `LANES`, no `src/config.ts`). Cada toque troca uma lane.
 - **Celular:** toque na metade esquerda ou direita da tela.
 - **Computador:** setas ← → ou A / D.
-- Antes da cusparada, Deus e o comparsa conversam numa língua inventada. Um toque pula essa parte.
+- Antes da cusparada, Deus e o comparsa tramam a brincadeira numa língua inventada, com caras e bocas que mudam a cada fala. Um toque pula essa parte.
 - Uma batida em qualquer coisa acaba a partida. A pontuação é só a distância, em metros.
-- A velocidade não para de subir.
+- A velocidade não para de subir, e a música acelera junto. Cada mundo, fase do dia ou quilômetro de prédio tem a sua música.
 - Aviões, pássaros e morcegos atravessam as lanes; uma seta na borda da tela mostra de que lado vêm.
 - Nuvem não mata: ela só tapa a visão por um instante.
 - Sempre sobra pelo menos uma lane livre que dá para alcançar.
@@ -38,7 +38,7 @@ São três fundos para a mesma queda. Cada um tem o seu ranking.
 
 - Jogadores são locais: só um nome, sem senha, guardado no navegador (localStorage). Se o navegador limpar os dados, os jogadores e o ranking somem.
 - Cada modo tem um ranking com os 10 mais longe deste navegador, com data. Os rankings das versões antigas (com pontos) foram zerados.
-- O som (efeitos, música e as vozes inventadas, tudo gerado no código com Web Audio) liga e desliga no menu. No celular, o som começa depois do primeiro toque.
+- O som (efeitos, música e as vozes inventadas, tudo gerado no código com Web Audio) liga e desliga no menu. As vozes seguem a técnica de jogos como Animal Crossing: uma voz contínua que passa de vogal em vogal, com entonação de pergunta, exclamação e pausa, e a boca acompanha sílaba por sílaba. No celular, o som começa depois do primeiro toque.
 
 ## Rodar localmente
 
@@ -56,7 +56,7 @@ Abra o endereço que aparecer (normalmente http://localhost:5173).
 ## Outros comandos
 
 ```bash
-npm test          # testes da lógica (lanes, velocidade, fileiras, cidade, mundos, ciclo do dia, ranking)
+npm test          # testes da lógica (lanes, velocidade, fileiras, cidade, mundos, ciclo do dia, ranking, fala inventada)
 npm run build     # checa os tipos e gera a versão final em dist/
 npm run preview   # serve a versão final localmente
 npm run playtest  # joga partidas automáticas e salva prints e vídeo em playtest-out/

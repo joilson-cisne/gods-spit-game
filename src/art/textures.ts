@@ -257,17 +257,51 @@ export function makeTextures(scene: Phaser.Scene): void {
   g.fillCircle(49, 21, 3);
   g.generateTexture('ar', 64, 42);
 
-  // Pedra (debaixo da terra).
-  g.clear();
-  g.fillStyle(0xf2e6d0, 1);
-  g.fillCircle(30, 28, 27);
-  g.fillStyle(0x8a8f96, 1);
-  g.fillCircle(30, 28, 24);
-  g.fillStyle(0xa7adb5, 1);
-  g.fillCircle(23, 21, 12);
-  g.fillStyle(0x666b72, 1);
-  g.fillCircle(38, 36, 6);
-  g.generateTexture('pedra', 60, 56);
+  // Pedras (debaixo da terra): três formatos irregulares, com facetas, rachaduras e pedrinhas.
+  const rockPoly = (seed: number, cx: number, cy: number, rx: number, ry: number, scale = 1, dx = 0, dy = 0) => {
+    let st = seed;
+    const rnd = () => {
+      st = (st * 9301 + 49297) % 233280;
+      return st / 233280;
+    };
+    const n = 9;
+    const pts: Phaser.Types.Math.Vector2Like[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd() * 0.35;
+      const k = 0.78 + rnd() * 0.22;
+      pts.push({ x: cx + dx + Math.cos(a) * rx * k * scale, y: cy + dy + Math.sin(a) * ry * k * scale });
+    }
+    return pts;
+  };
+  [11, 47, 83].forEach((seed, v) => {
+    g.clear();
+    const cx = 34;
+    const cy = 30;
+    const rx = v === 1 ? 31 : 29;
+    const ry = v === 2 ? 24 : 26;
+    g.fillStyle(0xf2e6d0, 1); // contorno claro para destacar na terra
+    g.fillPoints(rockPoly(seed, cx, cy, rx + 3, ry + 3), true);
+    g.fillStyle(0x4c4f55, 1); // sombra
+    g.fillPoints(rockPoly(seed, cx, cy, rx, ry), true);
+    g.fillStyle(0x7d828a, 1); // corpo
+    g.fillPoints(rockPoly(seed, cx, cy, rx, ry, 0.9, -2, -3), true);
+    g.fillStyle(0xa3a9b2, 1); // faceta iluminada
+    g.fillPoints(rockPoly(seed + 5, cx, cy, rx, ry, 0.52, -8, -9), true);
+    g.fillStyle(0xc9ced5, 1);
+    g.fillPoints(rockPoly(seed + 9, cx, cy, rx, ry, 0.2, -12, -13), true);
+    g.lineStyle(2, 0x3a3d42, 0.9); // rachaduras
+    g.lineBetween(cx + 4, cy - 4, cx + 12, cy + 6);
+    g.lineBetween(cx + 12, cy + 6, cx + 9, cy + 15);
+    if (v !== 1) g.lineBetween(cx - 14, cy + 8, cx - 5, cy + 12);
+    g.fillStyle(0x5f636a, 1); // pedrinhas incrustadas
+    g.fillCircle(cx - 10, cy + 14, 3);
+    g.fillCircle(cx + 16, cy - 8, 2.5);
+    if (v === 2) {
+      g.fillStyle(0x6f8f3e, 1); // um pouco de musgo
+      g.fillEllipse(cx - 6, cy - ry + 6, 18, 6);
+    }
+    g.generateTexture(`pedra${v}`, 68, 60);
+  });
 
   // Estalactite (caverna).
   g.clear();

@@ -13,7 +13,7 @@ export function distanceMeters(y: number): number {
 }
 
 /** A velocidade sobe sem parar e sem teto: base + k · t^exp (px/s, t em segundos de queda). */
-export const SPEED = { base: 230, k: 10, exp: 0.85 };
+export const SPEED = { base: 230, k: 15, exp: 0.85 };
 
 export function speedAt(t: number): number {
   return SPEED.base + SPEED.k * Math.pow(Math.max(0, t), SPEED.exp);
@@ -21,7 +21,7 @@ export function speedAt(t: number): number {
 
 /** Dificuldade de 0 a 1 ao longo dos primeiros minutos. */
 export function difficultyAt(t: number): number {
-  return clamp01(t / 150);
+  return clamp01(t / 110);
 }
 
 /** Segundos entre uma fileira de obstáculos e a próxima. */
