@@ -110,8 +110,17 @@ export function strokePath(g: Phaser.GameObjects.Graphics, d: string | Pt[][], w
   for (const p of typeof d === 'string' ? pathPoints(d) : d) if (p.length > 1) g.strokePoints(p, closed);
 }
 
+let OUT = 0x3b2a20;
+let WK = 1;
+/** Cor e espessura padrão do traço (cada tema tem a sua). */
+export function setInk(color: number, widthK: number): void {
+  OUT = color;
+  WK = widthK;
+}
+
 /** Forma com contorno escuro (o "traço" da arte). */
-export function ink(g: Phaser.GameObjects.Graphics, d: string | Pt[][], color: number, outline = 0x3b2a20, width = 3): void {
+export function ink(g: Phaser.GameObjects.Graphics, d: string | Pt[][], color: number, outline = OUT, width = 3): void {
+  width *= WK;
   const pts = typeof d === 'string' ? pathPoints(d) : d;
   fillPath(g, pts, color);
   strokePath(g, pts, width, outline, 1, true);
@@ -127,7 +136,8 @@ export function glow(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: n
 }
 
 /** Elipse com contorno. */
-export function inkEllipse(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, color: number, outline = 0x3b2a20, width = 3): void {
+export function inkEllipse(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, color: number, outline = OUT, width = 3): void {
+  width *= WK;
   g.fillStyle(outline, 1);
   g.fillEllipse(x, y, w + width * 2, h + width * 2);
   g.fillStyle(color, 1);

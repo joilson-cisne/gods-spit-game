@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { DROP_R, GAME_H, GAME_W, LANES, LANE_W, M_PER_PX } from '../config';
 import { DROP_TEX_R } from '../art/textures';
-import { CharacterFace } from '../art/face';
+import { ImageDuo, makeCast, type Actor } from '../art/cast';
+import { theme, themeCause } from '../theme';
 import { TEXTURE_CAUSE, VARIANTS } from '../art/art';
 import { worldAt } from '../logic/worlds';
 import { phaseAt } from '../logic/daycycle';
@@ -20,6 +21,16 @@ import type { GameOverData } from './GameOverScene';
 
 /** Y (mundo) da boca de Deus, de onde sai a cusparada. */
 export const GOD_MOUTH_Y = -420;
+
+/** Ajuste de cor do tema (só no WebGL). */
+export function applyGrade(scene: Phaser.Scene): void {
+  const g = theme().grade;
+  const fx = (scene.cameras.main as unknown as { postFX?: Phaser.GameObjects.Components.FX }).postFX;
+  if (!g || !fx || scene.game.renderer.type !== Phaser.WEBGL) return;
+  const cm = fx.addColorMatrix();
+  cm.saturate(g.saturate);
+  cm.brightness(g.brightness, true);
+}
 /** Depois de acender, a pessoa aparece no máximo após este tempo. */
 export const WINDOW_WARN_TIME = 0.35;
 /** Altura de cada pedaço de cenário desenhado. */
@@ -112,8 +123,11 @@ export class GameScene extends Phaser.Scene {
   private nextRowY = 700;
   private prevFree: number[] = ALL_LANES;
   phase: Phase = 'preambulo';
-  private god!: CharacterFace;
-  private comparsa!: CharacterFace;
+  private god!: Actor;
+  private comparsa!: Actor;
+  /** Deus e anjinho em imagem (tema atual), ou null com os desenhos do código. */
+  private duo: ImageDuo | null = null;
+  private godScale = 1;
   private preambleItems: Phaser.GameObjects.GameObject[] = [];
   private preambleTimers: Phaser.Time.TimerEvent[] = [];
   private decor?: Decor;
@@ -134,7 +148,8 @@ export class GameScene extends Phaser.Scene {
   private splash!: Phaser.GameObjects.Particles.ParticleEmitter;
   private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
   private droplets!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private endFaces: CharacterFace[] = [];
+  private endFaces: Actor[] = [];
+  private endDuo: ImageDuo | null = null;
   private endDrips: { x: number; y: number; w: number; len: number; v: number }[] = [];
   private endGfx?: Phaser.GameObjects.Graphics;
   private endSplat?: Phaser.GameObjects.Image;
@@ -155,6 +170,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.resetState();
+    applyGrade(this);
     const p = store.currentPlayer();
     this.best = store.bestFor(p?.id ?? 'convidado', this.mode.id);
     this.drawLaneGuides();
@@ -251,6 +267,8 @@ export class GameScene extends Phaser.Scene {
     this.cause = '';
     this.camLift = 110;
     this.endFaces = [];
+    this.endDuo = null;
+    this.duo = null;
     this.endDrips = [];
     this.endGfx = undefined;
     this.endSplat = undefined;
@@ -276,13 +294,19 @@ export class GameScene extends Phaser.Scene {
   // ---------- preâmbulo ----------
 
   private createGods(): void {
-    this.god = new CharacterFace(this, 'deus', GAME_W / 2, GOD_MOUTH_Y);
+    const cast = makeCast(this, GAME_W / 2, GOD_MOUTH_Y, { x: GAME_W + 90, y: GOD_MOUTH_Y - 70 });
+    this.god = cast.god;
+    this.comparsa = cast.pal;
+    this.duo = cast.duo;
+    this.godScale = this.god.container.scaleX;
     this.god.container.setDepth(8);
-    this.comparsa = new CharacterFace(this, 'comparsa', GAME_W + 90, GOD_MOUTH_Y - 70);
     this.comparsa.container.setDepth(13).setScale(1);
+    // com a imagem, mais nuvens na frente escondem a parte de baixo do manto
+    const cloudY = this.duo ? GOD_MOUTH_Y + 200 * this.godScale : GOD_MOUTH_Y + 115;
+    if (this.duo) for (let i = 0; i < 5; i++) this.add.image(45 + i * 105, cloudY + 55 + (i % 2) * 14, 'cloud').setScale(1.2).setDepth(12);
     for (let i = 0; i < 5; i++) {
       this.add
-        .image(-20 + i * 130, GOD_MOUTH_Y + 115 + (i % 2) * 22, 'cloud')
+        .image(-20 + i * 130, cloudY + (i % 2) * 22, 'cloud')
         .setScale(1.1)
         .setDepth(12);
     }
@@ -318,7 +342,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Fala uma frase inventada: toca a voz e a boca acompanha sílaba por sílaba. Devolve a duração em ms. */
-  private say(who: CharacterFace, text: string, opts: { laugh?: boolean } = {}): number {
+  private say(who: Actor, text: string, opts: { laugh?: boolean } = {}): number {
     const plan = sound.say(who.who, text, opts);
     who.speak(plan);
     return Math.round(plan.duration * 1000);
@@ -336,7 +360,7 @@ export class GameScene extends Phaser.Scene {
     const god = this.god;
     const pal = this.comparsa;
     const skip = this.add
-      .text(GAME_W / 2, cy + 236, 'Toque para pular', { fontFamily: FONT, fontSize: '16px', color: '#ffffff' })
+      .text(GAME_W / 2, cy + (this.duo ? 330 : 236), 'Toque para pular', { fontFamily: FONT, fontSize: '16px', color: '#ffffff' })
       .setOrigin(0.5)
       .setDepth(41)
       .setStroke('#00000066', 3)
@@ -349,19 +373,25 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: pal.container, x: cx, duration: 650, ease: 'Back.Out' });
     this.tweens.add({ targets: pal.container, y: cy - 78, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
 
+    // pontos dos balões: perto da cabeça de cada um
+    const palB = this.duo ? this.duo.point('palHead') : { x: cx - 10, y: cy - 70 };
+    const godB = this.duo ? this.duo.point('godHead') : { x: GAME_W / 2, y: cy - 150 };
+    const palBubble = (dy: number) => ({ x: Math.min(GAME_W - 52, palB.x - 20), y: palB.y - 105 + dy });
+    const godBubble = (dy: number) => ({ x: Math.max(56, godB.x - 80), y: godB.y - 80 + dy });
+
     let t = 700;
     // 1. o comparsa chama
     this.later(t, () => {
       god.lookAt = 0.75;
       god.setExpression('duvida');
-      this.bubble(cx - 30, cy - 175, '!', false, 700);
+      { const b = palBubble(0); this.bubble(b.x, b.y, '!', false, 700); }
       this.say(pal, 'Psst! Ô-êi!');
     });
     t += 900;
     // 2. cochicha o plano, todo maroto, e aponta lá para baixo
     this.later(t, () => {
       pal.setExpression('maroto');
-      this.bubble(cx - 40, cy - 195, this.mode.icon, false, 1500);
+      { const b = palBubble(-20); this.bubble(b.x, b.y, this.mode.icon, false, 1500); }
       const d = this.say(pal, 'Ki-ki ta-ra-lá… bim-bo-lô, ptu-ptu?');
       this.tweens.add({ targets: pal.container, angle: -14, duration: 220, yoyo: true, hold: Math.max(300, d - 500) });
       god.setExpression('duvida');
@@ -371,7 +401,7 @@ export class GameScene extends Phaser.Scene {
     this.later(t, () => {
       god.setExpression('pensando');
       pal.setExpression('animado');
-      this.bubble(GAME_W / 2 - 80, cy - 230, '...', true, 650);
+      { const b = godBubble(0); this.bubble(b.x, b.y, '...', true, 650); }
       this.say(god, 'Hmmm…');
     });
     t += 950;
@@ -380,7 +410,7 @@ export class GameScene extends Phaser.Scene {
       god.snap('surpreso');
       god.lookAt = 0.75;
       this.later(260, () => god.setExpression('malvado'));
-      this.bubble(GAME_W / 2 - 80, cy - 235, 'drop', true, 1100);
+      { const b = godBubble(-5); this.bubble(b.x, b.y, 'drop', true, 1100); }
       this.say(god, 'Ôô! Ho-ho… bô-ra!');
       pal.setExpression('malvado');
     });
@@ -417,7 +447,7 @@ export class GameScene extends Phaser.Scene {
     this.preambleItems = [];
     this.tweens.killTweensOf(this.comparsa.container);
     this.tweens.killTweensOf(this.god.container);
-    this.god.container.setScale(1).setY(GOD_MOUTH_Y).setAngle(0);
+    this.god.container.setScale(this.godScale).setY(GOD_MOUTH_Y).setAngle(0);
     this.comparsa.container.setAngle(0).setPosition(GAME_W - 78, GOD_MOUTH_Y - 70);
     this.god.stopSpeaking();
     this.comparsa.stopSpeaking();
@@ -433,7 +463,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'abertura';
     this.god.setExpression('bochecha');
     this.tweens.add({ targets: this, camLift: 0, duration: 1500, ease: 'Sine.InOut' });
-    this.tweens.add({ targets: this.god.container, scaleX: 1.06, scaleY: 0.97, duration: 220, yoyo: true, repeat: 1, ease: 'Sine.InOut' });
+    this.tweens.add({ targets: this.god.container, scaleX: this.godScale * 1.06, scaleY: this.godScale * 0.97, duration: 220, yoyo: true, repeat: 1, ease: 'Sine.InOut' });
     this.time.delayedCall(950, () => {
       this.god.snap('cuspindo');
       this.comparsa.setExpression('surpreso');
@@ -904,7 +934,7 @@ export class GameScene extends Phaser.Scene {
   private finish(what: string, tex = ''): void {
     if (this.phase !== 'queda') return;
     this.phase = 'fim';
-    this.cause = TEXTURE_CAUSE[tex] ?? CAUSE[what] ?? 'Bateu!';
+    this.cause = themeCause(tex) ?? TEXTURE_CAUSE[tex] ?? CAUSE[what] ?? 'Bateu!';
     sound.stopMusic();
     sound.crash();
     this.trail.stop();
@@ -973,10 +1003,10 @@ export class GameScene extends Phaser.Scene {
       d.v += dt * 45;
       d.len += d.v * dt;
       const top = d.y + off;
-      g.fillStyle(0x3aa6ea, 0.9 * alpha);
+      g.fillStyle(theme().splat.fill, 0.9 * alpha);
       g.fillRoundedRect(d.x - d.w / 2, top, d.w, d.len, d.w / 2);
       g.fillCircle(d.x, top + d.len, d.w * 0.68);
-      g.fillStyle(0xc8f2ff, 0.7 * alpha);
+      g.fillStyle(theme().splat.light, 0.7 * alpha);
       g.fillRect(d.x - d.w * 0.25, top + 6, 2.5, Math.max(0, d.len - 10));
       g.fillCircle(d.x - d.w * 0.2, top + d.len - d.w * 0.2, d.w * 0.16);
     }
@@ -990,10 +1020,22 @@ export class GameScene extends Phaser.Scene {
       this.add.image(-20 + i * 130, 470 + (i % 2) * 20, 'cloud').setScale(1.1).setScrollFactor(0).setDepth(126).setAlpha(0),
     );
     this.tweens.add({ targets: clouds, alpha: 1, duration: 400 });
-    const god = new CharacterFace(this, 'deus', GAME_W / 2, 400);
+    const s0 = theme().cast.scale;
+    const at = ImageDuo.placeTop(GAME_W / 2, 150, s0);
+    const cast = makeCast(this, GAME_W / 2, 400, { x: GAME_W + 80, y: 230 });
+    const { god, pal } = cast;
+    this.endDuo = cast.duo;
+    if (cast.duo) {
+      cast.duo.celebrate = true;
+      god.container.setPosition(at.x, at.y);
+      for (let i = 0; i < 5; i++) {
+        const c = this.add.image(45 + i * 105, 560 + (i % 2) * 16, 'cloud').setScale(1.25).setScrollFactor(0).setDepth(128).setAlpha(0);
+        this.tweens.add({ targets: c, alpha: 1, duration: 400 });
+        clouds.push(c);
+      }
+    }
     god.container.setScrollFactor(0).setDepth(127).setAlpha(0);
     god.snap('rindo');
-    const pal = new CharacterFace(this, 'comparsa', GAME_W + 80, 230);
     pal.container.setScrollFactor(0).setDepth(128);
     pal.snap('rindo');
     this.endFaces = [god, pal];
@@ -1001,7 +1043,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: pal.container, x: GAME_W - 90, duration: 500, ease: 'Back.Out' });
     // o comparsa dá uma cambalhota de alegria
     this.tweens.add({ targets: pal.container, angle: 360, delay: 500, duration: 650, ease: 'Cubic.InOut' });
-    this.tweens.add({ targets: god.container, y: 392, duration: 120, yoyo: true, repeat: 9 });
+    this.tweens.add({ targets: god.container, y: god.container.y - 8, duration: 120, yoyo: true, repeat: 9 });
     this.time.delayedCall(250, () => {
       const p1 = sound.say('deus', 'Ha-ha-ha-ha-ha!', { laugh: true });
       god.speak(p1);
@@ -1015,7 +1057,7 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(129)
-      .setStroke('#1d3b8f', 8)
+      .setStroke(theme().ui.ink, 8)
       .setScale(0.3);
     this.tweens.add({ targets: score, scale: 1, delay: 300, duration: 300, ease: 'Back.Out' });
     this.tweens.add({ targets: score, alpha: 0, delay: 2300, duration: 300 });
@@ -1031,12 +1073,20 @@ export class GameScene extends Phaser.Scene {
     const [god, pal] = this.endFaces;
     this.tweens.killTweensOf(god.container);
     this.tweens.killTweensOf(pal.container);
-    this.tweens.add({ targets: god.container, x: GAME_W / 2 - 40, y: 96, scale: 0.42, alpha: 1, duration: 450, ease: 'Sine.InOut' });
-    this.tweens.add({ targets: pal.container, x: GAME_W / 2 + 95, y: 70, scale: 0.5, angle: 0, duration: 450, ease: 'Sine.InOut' });
-    this.time.delayedCall(500, () => {
-      this.tweens.add({ targets: god.container, y: 90, duration: 160, yoyo: true, repeat: -1 });
-      this.tweens.add({ targets: pal.container, y: 64, duration: 200, yoyo: true, repeat: -1 });
-    });
+    if (this.endDuo) {
+      // a imagem inteira, pequena, no topo acima do painel
+      const s = theme().cast.scale * 0.34;
+      const to = ImageDuo.placeTop(GAME_W / 2, 6, s);
+      this.tweens.add({ targets: god.container, x: to.x, y: to.y, scale: s, alpha: 1, duration: 450, ease: 'Sine.InOut' });
+      this.time.delayedCall(500, () => this.tweens.add({ targets: god.container, y: to.y - 5, duration: 170, yoyo: true, repeat: -1 }));
+    } else {
+      this.tweens.add({ targets: god.container, x: GAME_W / 2 - 40, y: 96, scale: 0.42, alpha: 1, duration: 450, ease: 'Sine.InOut' });
+      this.tweens.add({ targets: pal.container, x: GAME_W / 2 + 95, y: 70, scale: 0.5, angle: 0, duration: 450, ease: 'Sine.InOut' });
+      this.time.delayedCall(500, () => {
+        this.tweens.add({ targets: god.container, y: 90, duration: 160, yoyo: true, repeat: -1 });
+        this.tweens.add({ targets: pal.container, y: 64, duration: 200, yoyo: true, repeat: -1 });
+      });
+    }
     this.scene.launch('gameover', this.endData);
   }
 }

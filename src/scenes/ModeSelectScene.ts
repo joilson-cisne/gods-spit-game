@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { theme } from '../theme';
 import { GAME_H, GAME_W } from '../config';
 import type { ModeKey } from '../logic/storage';
 import { MODE_LIST } from '../modes';
@@ -28,7 +29,7 @@ export class ModeSelectScene extends Phaser.Scene {
       card.fillStyle(selected ? 0xfff3c4 : 0xffffff, 0.97);
       card.fillRoundedRect(cx - 210, y - 70, 420, 148, 24);
       this.add.image(cx - 150, y + 4, m.icon).setScale(1.3);
-      this.add.text(cx - 90, y - 44, m.name, { fontFamily: FONT, fontSize: '23px', color: '#1d3b8f', fontStyle: 'bold' });
+      this.add.text(cx - 90, y - 44, m.name, { fontFamily: FONT, fontSize: '23px', color: theme().ui.ink, fontStyle: 'bold' });
       this.add.text(cx - 90, y - 12, m.tagline, { fontFamily: FONT, fontSize: '15px', color: '#55607a', wordWrap: { width: 290 } });
       const best = player ? store.bestFor(player.id, m.id) : 0;
       this.add.text(cx - 90, y + 40, best > 0 ? `Seu recorde: ${best} m` : 'Ainda sem recorde', {
@@ -43,7 +44,7 @@ export class ModeSelectScene extends Phaser.Scene {
 
     makeButton(this, cx, GAME_H - 80, 'Voltar', () => this.scene.start('menu'), {
       color: 0xdfeaf5,
-      textColor: '#1d3b8f',
+      textColor: theme().ui.ink,
       width: 200,
       height: 50,
       fontSize: 20,

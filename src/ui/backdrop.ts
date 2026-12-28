@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
-import { COLORS, GAME_H, GAME_W } from '../config';
+import { GAME_H, GAME_W } from '../config';
+import { theme } from '../theme';
 
 /** Céu com nuvens passando, para as telas de menu. */
 export function addSkyBackdrop(scene: Phaser.Scene): void {
   const g = scene.add.graphics();
-  g.fillGradientStyle(COLORS.skyHigh, COLORS.skyHigh, COLORS.skyMid, COLORS.skyMid, 1);
+  const t = theme().ui;
+  scene.cameras.main.setBackgroundColor(t.skyHigh);
+  g.fillGradientStyle(t.skyHigh, t.skyHigh, t.skyMid, t.skyMid, 1);
   g.fillRect(0, 0, GAME_W, GAME_H);
   const clouds = Array.from({ length: 6 }, (_, i) => ({
     img: scene.add

@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
-import { blob, fillPath, glow, ink, inkEllipse, pathPoints, strokePath, type Pt } from './draw';
+import { theme } from '../theme';
+import { setInk, blob, fillPath, glow, ink, inkEllipse, pathPoints, strokePath, type Pt } from './draw';
 
 /**
  * Segunda leva de arte, com traço: contorno escuro, sombra e brilho.
  * Substitui as texturas simples de mesmo nome e cria as variações de obstáculos.
  */
-const LINE = 0x2b2230;
+let LINE = 0x2b2230;
 
 function gen(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, key: string, w: number, h: number): void {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -50,14 +51,18 @@ export const TEXTURE_CAUSE: Record<string, string> = {
 
 export function makeArtTextures(scene: Phaser.Scene): void {
   const g = scene.add.graphics();
+  const T = theme();
+  LINE = T.line;
+  setInk(T.line, T.lineK);
+  const D = T.drop;
 
   // ---------- gota ----------
   const dropPath = 'M32 4 C40 18 60 28 60 46 C60 62 47 72 32 72 C17 72 4 62 4 46 C4 28 24 18 32 4 Z';
-  fillPath(g, dropPath, 0x2a8fd8);
-  glow(g, 36, 54, 26, 20, 0x0f4f94, 0.55, 7); // sombra embaixo
-  glow(g, 25, 38, 20, 24, 0xa8e8ff, 0.7, 7); // luz em cima
-  strokePath(g, dropPath, 3, 0x123f6b, 1, true);
-  strokePath(g, 'M50 52 Q48 64 36 68', 2.5, 0xc8f2ff, 0.85);
+  fillPath(g, dropPath, D.fill);
+  glow(g, 36, 54, 26, 20, D.shade, 0.55, 7); // sombra embaixo
+  glow(g, 25, 38, 20, 24, D.light, 0.7, 7); // luz em cima
+  strokePath(g, dropPath, D.lineW, D.line, 1, true);
+  strokePath(g, 'M50 52 Q48 64 36 68', 2.5, D.shine, 0.85);
   g.fillStyle(0xffffff, 0.92);
   g.fillEllipse(21, 40, 9, 17);
   g.fillCircle(27, 26, 3);

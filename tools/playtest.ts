@@ -91,6 +91,36 @@ type AnyScene = Record<string, any>;
 
 async function main() {
   const Phaser = PhaserDist;
+  // As imagens dos temas não passam pelo carregador do Phaser no jsdom: entram aqui direto do disco.
+  {
+    const { THEMES, THEME_IDS, castKey, castUrl, spriteKey } = await import(`${GAME_DIR}/src/theme.ts`);
+    const { createCanvas: nCanvas, Image: NImage } = require('@napi-rs/canvas');
+    const toCanvas = (file: string) => {
+      const img = new NImage();
+      img.src = fs.readFileSync(file);
+      const c = nCanvas(img.width, img.height);
+      c.getContext('2d').drawImage(img, 0, 0);
+      const id = c.getContext('2d').getImageData(0, 0, img.width, img.height);
+      const el = dom.window.document.createElement('canvas');
+      el.width = img.width;
+      el.height = img.height;
+      const ectx = el.getContext('2d')!;
+      const dst = ectx.createImageData(img.width, img.height);
+      dst.data.set(id.data);
+      ectx.putImageData(dst, 0, 0);
+      return el;
+    };
+    const { setThemeId } = await import(`${GAME_DIR}/src/theme.ts`);
+    setThemeId((process.env.THEME ?? 'desenho') as 'desenho' | 'anime');
+    (globalThis as AnyScene).__gsPreload = (scene: AnyScene) => {
+      if (process.env.NO_THEME_IMAGES) return;
+      for (const id of THEME_IDS) {
+        const t = THEMES[id];
+        for (const p of t.poses) if (!scene.textures.exists(castKey(id, p))) scene.textures.addCanvas(castKey(id, p), toCanvas(path.join(GAME_DIR, 'public', castUrl(id, p))));
+        for (const name of t.sprites as string[]) if (!scene.textures.exists(spriteKey(id, name))) scene.textures.addCanvas(spriteKey(id, name), toCanvas(path.join(GAME_DIR, 'public/themes', id, name + '.webp')));
+      }
+    };
+  }
   const { BootScene } = await import(`${GAME_DIR}/src/scenes/BootScene.ts`);
   const { MenuScene } = await import(`${GAME_DIR}/src/scenes/MenuScene.ts`);
   const { PlayersScene } = await import(`${GAME_DIR}/src/scenes/PlayersScene.ts`);
@@ -440,6 +470,19 @@ async function main() {
   step(30, true);
   results.afterBoot = active();
   shot('1-menu.png');
+
+  // ---- troca de tema pelo botão do menu (vai e volta)
+  {
+    const start = (await import(`${GAME_DIR}/src/theme.ts`)).theme().id;
+    const seen: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      clickButton(sceneOf('menu'), `Tema: ${(await import(`${GAME_DIR}/src/theme.ts`)).theme().name}`);
+      step(30, true);
+      seen.push(`${(await import(`${GAME_DIR}/src/theme.ts`)).theme().id}:${active().join('+')}`);
+      if (i === 0) shot('1b-menu-outro-tema.png');
+    }
+    results.themeSwitch = { start, seen };
+  }
 
   // ---- Jogar sem jogador -> tela de jogadores pede o nome -> escolha de modo
   clickButton(sceneOf('menu'), 'Jogar');

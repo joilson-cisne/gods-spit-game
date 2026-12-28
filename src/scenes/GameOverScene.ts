@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { theme } from '../theme';
 import { GAME_H, GAME_W } from '../config';
 import type { ModeKey } from '../logic/storage';
 import { MODES } from '../modes';
@@ -25,7 +26,7 @@ export class GameOverScene extends Phaser.Scene {
     const record = store.recordRun(data.mode, data.distance);
     const player = store.currentPlayer();
 
-    this.add.rectangle(GAME_W / 2, (GAME_H + 150) / 2, GAME_W, GAME_H - 150, 0x0e1a3d, 0.4);
+    this.add.rectangle(GAME_W / 2, (GAME_H + 150) / 2, GAME_W, GAME_H - 150, theme().ui.panelDim, 0.4);
     const cx = GAME_W / 2;
     const top = GAME_H / 2 - 270;
     const panel = this.add.graphics();
@@ -52,7 +53,7 @@ export class GameOverScene extends Phaser.Scene {
     const who = player ? `${player.name}, ` : '';
     const bestLabel = record.isPersonalRecord ? 'Novo recorde pessoal!' : `${who}seu recorde: ${record.best} m`;
     const bestText = this.add
-      .text(cx, top + 262, bestLabel, { fontFamily: FONT, fontSize: '21px', color: record.isPersonalRecord ? '#d23b3b' : '#1d3b8f', fontStyle: 'bold' })
+      .text(cx, top + 262, bestLabel, { fontFamily: FONT, fontSize: '21px', color: record.isPersonalRecord ? '#d23b3b' : theme().ui.ink, fontStyle: 'bold' })
       .setOrigin(0.5);
     if (record.isPersonalRecord) this.tweens.add({ targets: bestText, scale: 1.1, duration: 400, yoyo: true, repeat: -1 });
     if (record.rankPosition !== null) {
@@ -60,8 +61,8 @@ export class GameOverScene extends Phaser.Scene {
     }
 
     makeButton(this, cx, top + 370, 'Jogar de novo', () => this.playAgain());
-    makeButton(this, cx, top + 440, 'Trocar modo', () => this.go('modes'), { color: 0xe6ebf3, textColor: '#1d3b8f', height: 52, fontSize: 21 });
-    makeButton(this, cx, top + 504, 'Menu', () => this.go('menu'), { color: 0xe6ebf3, textColor: '#1d3b8f', height: 48, fontSize: 19, width: 200 });
+    makeButton(this, cx, top + 440, 'Trocar modo', () => this.go('modes'), { color: 0xe6ebf3, textColor: theme().ui.ink, height: 52, fontSize: 21 });
+    makeButton(this, cx, top + 504, 'Menu', () => this.go('menu'), { color: 0xe6ebf3, textColor: theme().ui.ink, height: 48, fontSize: 19, width: 200 });
     this.input.keyboard?.once('keydown-SPACE', () => this.playAgain());
     this.input.keyboard?.once('keydown-ENTER', () => this.playAgain());
     this.input.keyboard?.once('keydown-ESC', () => this.go('menu'));

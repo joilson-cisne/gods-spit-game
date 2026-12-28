@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { theme } from '../theme';
 import { GAME_H, GAME_W } from '../config';
 import { MODE_KEYS, type ModeKey } from '../logic/storage';
 import { MODES } from '../modes';
@@ -23,8 +24,8 @@ export class RankingScene extends Phaser.Scene {
     MODE_KEYS.forEach((k, i) => {
       const on = k === mode;
       makeButton(this, cx - 140 + i * 140, 136, SHORT[k], () => this.scene.restart({ mode: k }), {
-        color: on ? 0xffd23b : 0xffffff,
-        textColor: on ? '#3a2a00' : '#1d3b8f',
+        color: on ? theme().ui.primary : 0xffffff,
+        textColor: on ? theme().ui.primaryText : theme().ui.ink,
         width: 128,
         height: 44,
         fontSize: 18,
@@ -52,7 +53,7 @@ export class RankingScene extends Phaser.Scene {
         panel.fillStyle(0xfff3c4, 1);
         panel.fillRoundedRect(cx - 198, y - 21, 396, 42, 12);
       }
-      const color = '#1d3b8f';
+      const color = theme().ui.ink;
       this.add.text(cx - 180, y, `${i + 1}`, { fontFamily: FONT, fontSize: '22px', color: medal[i] ?? '#55607a', fontStyle: 'bold' }).setOrigin(0, 0.5);
       this.add
         .text(cx - 140, y, e.name.length > 12 ? e.name.slice(0, 11) + '…' : e.name, { fontFamily: FONT, fontSize: '20px', color, fontStyle: mine ? 'bold' : 'normal' })
@@ -64,7 +65,7 @@ export class RankingScene extends Phaser.Scene {
 
     makeButton(this, cx, GAME_H - 64, 'Voltar', () => this.scene.start('menu'), {
       color: 0xdfeaf5,
-      textColor: '#1d3b8f',
+      textColor: theme().ui.ink,
       width: 200,
       height: 50,
       fontSize: 20,

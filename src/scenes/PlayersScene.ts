@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { theme } from '../theme';
 import { GAME_H, GAME_W } from '../config';
 import { store } from '../state';
 import { addSkyBackdrop, addTitle } from '../ui/backdrop';
@@ -40,8 +41,8 @@ export class PlayersScene extends Phaser.Scene {
     players.forEach((p, i) => {
       const isCurrent = current?.id === p.id;
       makeButton(this, cx, 170 + i * 66, `${isCurrent ? '✓ ' : ''}${p.name}  ·  ${Math.max(...MODE_KEYS.map((m) => store.bestFor(p.id, m)))} m`, () => this.choose(p.id), {
-        color: isCurrent ? 0xffd23b : 0xffffff,
-        textColor: isCurrent ? '#3a2a00' : '#1d3b8f',
+        color: isCurrent ? theme().ui.primary : 0xffffff,
+        textColor: isCurrent ? theme().ui.primaryText : theme().ui.ink,
         width: 340,
         height: 54,
         fontSize: 21,
@@ -51,7 +52,7 @@ export class PlayersScene extends Phaser.Scene {
     makeButton(this, cx, GAME_H - 170, '+ Novo jogador', () => this.promptNewPlayer(), { width: 300 });
     makeButton(this, cx, GAME_H - 96, 'Voltar', () => this.scene.start('menu'), {
       color: 0xdfeaf5,
-      textColor: '#1d3b8f',
+      textColor: theme().ui.ink,
       width: 200,
       height: 50,
       fontSize: 20,

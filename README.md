@@ -4,7 +4,7 @@ Runner vertical infinito para navegador. Lá em cima das nuvens, Deus e um anjin
 
 **Jogar agora:** https://joilson-cisne.github.io/gods-spit-game/
 
-<p align="center"><img src="docs/media/gameplay-preview.gif" width="240" alt="Deus e o comparsa tramando e a cusparada"></p>
+<p align="center"><img src="docs/media/gameplay-preview.gif" width="240" alt="Deus e o anjinho tramando e a cusparada"></p>
 
 Vídeo com trechos dos 3 modos (preâmbulo, começo, troca de mundo, pôr do sol, noite e uma batida): [docs/media/gameplay.mp4](docs/media/gameplay.mp4)
 
@@ -42,6 +42,12 @@ São três fundos para a mesma queda. Cada um tem o seu ranking.
 - Cada modo tem um ranking com os 10 mais longe deste navegador, com data. Os rankings das versões antigas (com pontos) foram zerados.
 - O som (efeitos, música e as vozes inventadas, tudo gerado no código com Web Audio) liga e desliga no menu. As vozes seguem a técnica de jogos como Animal Crossing: uma voz contínua que passa de vogal em vogal, com entonação de pergunta, exclamação e pausa, e a boca acompanha sílaba por sílaba. No celular, o som começa depois do primeiro toque.
 
+## Temas
+
+<p align="center"><img src="docs/media/1-menu.png" width="200" alt="Menu no tema desenho animado"> <img src="docs/media/1b-menu-anime.png" width="200" alt="Menu no tema anime"></p>
+
+O menu tem um botão de tema, guardado no aparelho: **Desenho animado** (padrão) e **Anime**. O tema troca Deus e o anjinho (imagens geradas no Grok, com expressões que mudam durante a fala), o traço e a gota desenhados no código, as cores da interface e, no anime, um tom mais suave no mundo. As imagens ficam em `public/themes/<tema>/`, e `tools/art/README.md` explica como acrescentar novas poses e obstáculos.
+
 ## Rodar localmente
 
 Precisa de Node.js 18 ou mais novo.
@@ -75,11 +81,14 @@ Cada push na `main` roda os testes, gera a versão final e publica no GitHub Pag
 - `src/logic/`: regras do jogo sem Phaser (lanes, velocidade, fileiras de obstáculos sempre com saída, cidade, mundos, ciclo do dia, ranking). É o que os testes cobrem.
 - `src/modes/`: o que muda de um modo para outro (fundo, obstáculos, nomes das regiões).
 - `src/scenes/`: telas do jogo (Phaser 3).
-- `src/art/`: toda a arte, desenhada no código (curvas com contorno e sombra em `draw.ts`, obstáculos em `art.ts`, rostos animados em `face.ts`).
-- `src/audio/`: todo o som, sintetizado no código. Não há imagens nem sons de fora.
+- `src/theme.ts`: os temas e onde cada imagem gerada entra.
+- `src/art/`: a arte desenhada no código (curvas com contorno e sombra em `draw.ts`, obstáculos em `art.ts`, rostos de reserva em `face.ts`) e os personagens em imagem (`cast.ts`).
+- `public/themes/`: imagens geradas no Grok, sem fundo, em WebP.
+- `src/audio/`: todo o som, sintetizado no código.
+- `tools/art/`: scripts que tiram o fundo das folhas do Grok e alinham as poses.
 - `src/ui/`: botões, fundo das telas de menu e a caixa de nome.
 - `tools/playtest.ts`: o teste automático com piloto.
 
 ## Direitos
 
-Código, arte e som foram feitos para este projeto. Por enquanto, todos os direitos reservados.
+Código, arte e som foram feitos para este projeto; os personagens dos temas foram gerados no Grok. Por enquanto, todos os direitos reservados.

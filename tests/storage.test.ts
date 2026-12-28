@@ -78,11 +78,12 @@ describe('jogadores, modos e recordes', () => {
     expect(store.addPlayer('Caio')?.name).toBe('Caio');
   });
 
-  it('lembra o som e o último modo', () => {
+  it('lembra o som, o último modo e o tema', () => {
     const store = new Store(memKV());
-    expect(store.settings()).toEqual({ sound: true, lastMode: 'predio' });
+    expect(store.settings()).toEqual({ sound: true, lastMode: 'predio', theme: 'desenho' });
     store.setSound(false);
     store.setLastMode('ceu');
-    expect(store.settings()).toEqual({ sound: false, lastMode: 'ceu' });
+    store.setTheme('anime');
+    expect(store.settings()).toEqual({ sound: false, lastMode: 'ceu', theme: 'anime' });
   });
 });

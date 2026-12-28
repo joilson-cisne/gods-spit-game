@@ -1,15 +1,17 @@
 import Phaser from 'phaser';
-import { makeArtTextures } from '../art/art';
-import { makeTextures } from '../art/textures';
+import { buildThemeTextures, preloadThemeImages } from '../art/themeTextures';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('boot');
   }
 
+  preload(): void {
+    preloadThemeImages(this);
+  }
+
   create(): void {
-    makeTextures(this);
-    makeArtTextures(this);
+    buildThemeTextures(this);
     this.scene.start('menu');
   }
 }

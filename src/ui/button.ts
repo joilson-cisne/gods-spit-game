@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { theme } from '../theme';
 import { sound } from '../audio/sound';
 
 export interface ButtonOptions {
@@ -22,7 +23,7 @@ export function makeButton(
 ): Phaser.GameObjects.Container {
   const w = opts.width ?? 280;
   const h = opts.height ?? 58;
-  const color = opts.color ?? 0xffd23b;
+  const color = opts.color ?? theme().ui.primary;
   const bg = scene.add.graphics();
   const draw = (pressed: boolean) => {
     bg.clear();
@@ -36,7 +37,7 @@ export function makeButton(
     .text(0, 0, label, {
       fontFamily: FONT,
       fontSize: `${opts.fontSize ?? 24}px`,
-      color: opts.textColor ?? '#3a2a00',
+      color: opts.textColor ?? theme().ui.primaryText,
       fontStyle: 'bold',
     })
     .setOrigin(0.5);

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { sound } from './audio/sound';
 import { GAME_H, GAME_W } from './config';
 import { store } from './state';
+import { setThemeId } from './theme';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
@@ -9,6 +10,8 @@ import { MenuScene } from './scenes/MenuScene';
 import { ModeSelectScene } from './scenes/ModeSelectScene';
 import { PlayersScene } from './scenes/PlayersScene';
 import { RankingScene } from './scenes/RankingScene';
+
+setThemeId(store.settings().theme);
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

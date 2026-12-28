@@ -29,6 +29,8 @@ export interface RankEntry {
 export interface Settings {
   sound: boolean;
   lastMode: ModeKey;
+  /** Tema visual escolhido no menu. */
+  theme: 'desenho' | 'anime';
 }
 
 export interface RunRecord {
@@ -173,11 +175,15 @@ export class Store {
 
   settings(): Settings {
     const s = this.read<Partial<Settings>>(KEYS.settings, {});
-    return { sound: s.sound !== false, lastMode: isMode(s.lastMode) ? s.lastMode : 'predio' };
+    return { sound: s.sound !== false, lastMode: isMode(s.lastMode) ? s.lastMode : 'predio', theme: s.theme === 'anime' ? 'anime' : 'desenho' };
   }
 
   setSound(on: boolean): void {
     this.write(KEYS.settings, { ...this.settings(), sound: on });
+  }
+
+  setTheme(theme: Settings['theme']): void {
+    this.write(KEYS.settings, { ...this.settings(), theme });
   }
 
   setLastMode(mode: ModeKey): void {
