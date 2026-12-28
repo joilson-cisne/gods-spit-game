@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import fs from 'node:fs';
 import { SHEET_AVES, SHEET_MUNDO, SPRITE_SLOTS, THEMES, THEME_IDS, castUrl } from '../src/theme';
+
+// arquivos que existem em public/ (o Vite lista sem precisar do fs do Node)
+const FILES = Object.keys(import.meta.glob('../public/themes/*/*.webp')).map((f) => f.replace('../public/', ''));
 
 describe('temas', () => {
   it('cada tema tem as quatro poses básicas em arquivo', () => {
     for (const id of THEME_IDS) {
       for (const p of ['neutro', 'maroto', 'rindo', 'cuspir'] as const) {
         expect(THEMES[id].poses).toContain(p);
-        expect(fs.existsSync(`public/${castUrl(id, p)}`)).toBe(true);
+        expect(FILES).toContain(castUrl(id, p));
       }
     }
   });
