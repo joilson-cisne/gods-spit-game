@@ -1,10 +1,10 @@
 import sys, numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-def cut(cell, interior_min=300, gold_rule=False):
+def cut(cell, interior_min=300, gold_rule=False, white=236):
     a = np.asarray(cell.convert('RGB')).astype(np.float32)
     mn = a.min(2); mx = a.max(2)
-    cand = (mn > 236) & ((mx - mn) < 22)
+    cand = (mn > white) & ((mx - mn) < 22)
     gold = ((a[..., 0] - a[..., 2]) > 12) & (mn > 90)
     lab, n = nd.label(cand)
     border = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}

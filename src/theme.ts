@@ -51,6 +51,46 @@ export interface Theme {
   cast: CastLayout;
 }
 
+/**
+ * Onde entra cada imagem das folhas 3x3 do Grok: o arquivo public/themes/<tema>/<nome>.webp
+ * substitui as texturas listadas (no mesmo tamanho). `cause` muda a frase da batida.
+ * A ordem é a das folhas pedidas, da esquerda para a direita e de cima para baixo.
+ */
+export interface SpriteSlot {
+  /** Texturas que a imagem substitui, no mesmo tamanho. */
+  keys: string[];
+  cause?: string;
+  /** Cria as texturas neste tamanho (mesmo que não existam), em vez do tamanho original. */
+  size?: [number, number];
+}
+export const SPRITE_SLOTS: Record<string, SpriteSlot> = {
+  // folha 1: aves e céu
+  'pombo-cima': { keys: ['pombo0'] },
+  'pombo-baixo': { keys: ['pombo1'] },
+  gaivota: { keys: ['gaivota0', 'gaivota1'] },
+  tucano: { keys: ['tucano0', 'tucano1'] },
+  corvo: { keys: ['pardal0', 'pardal1'], cause: 'Bateu num corvo!' },
+  aviao: { keys: ['plane'] },
+  'aviao-helice': { keys: ['teco', 'teco1'] },
+  balao: { keys: ['balao'] },
+  nuvem: { keys: ['cloud'] },
+  // folha 2: prédio e mundos
+  ar: { keys: ['ar'] },
+  vaso: { keys: ['vaso'] },
+  // janelas com gente: a imagem traz a moldura com as folhas abertas, maior que a janela do prédio
+  senhora: { keys: ['person0'], cause: 'Assustou a senhora da janela!', size: [112, 104] },
+  bigode: { keys: ['person1'], cause: 'Acertou o moço de bigode!', size: [112, 104] },
+  'janela-fechada': { keys: ['window-closed'], size: [64, 78] },
+  'pedra-musgo': { keys: ['pedra0'] },
+  estalactite: { keys: ['estalactite'] },
+  cristais: { keys: ['cristal'] },
+  'pedra-lava': { keys: ['lava'] },
+};
+export const SHEET_AVES = ['pombo-cima', 'pombo-baixo', 'gaivota', 'tucano', 'corvo', 'aviao', 'aviao-helice', 'balao', 'nuvem'];
+export const SHEET_MUNDO = ['ar', 'vaso', 'senhora', 'bigode', 'janela-fechada', 'pedra-musgo', 'estalactite', 'cristais', 'pedra-lava'];
+
+export const ALL_SPRITES = [...SHEET_AVES, ...SHEET_MUNDO];
+
 export const THEMES: Record<ThemeId, Theme> = {
   desenho: {
     id: 'desenho',
@@ -60,9 +100,9 @@ export const THEMES: Record<ThemeId, Theme> = {
     drop: { fill: 0x2a8fd8, shade: 0x0f4f94, light: 0xa8e8ff, line: 0x123f6b, shine: 0xc8f2ff, lineW: 3 },
     splat: { fill: 0x3aa6ea, light: 0xc8f2ff },
     ui: { primary: 0xffd23b, primaryText: '#3a2a00', ink: '#1d3b8f', inkNum: 0x1d3b8f, panelDim: 0x0e1a3d, skyHigh: 0x1d3b8f, skyMid: 0x4a90e2 },
-    poses: ['neutro', 'maroto', 'rindo', 'cuspir'],
-    sprites: [],
-    cast: { w: 440, h: 405, mouth: [205, 160], godHead: [200, 40], palHead: [335, 190], scale: 1 },
+    poses: ['neutro', 'maroto', 'rindo', 'cuspir', 'cochicho', 'falando', 'cuspindo', 'comemorando'],
+    sprites: ALL_SPRITES,
+    cast: { w: 440, h: 387, mouth: [214, 157], godHead: [209, 44], palHead: [336, 185], scale: 1 },
   },
   anime: {
     id: 'anime',
@@ -73,9 +113,9 @@ export const THEMES: Record<ThemeId, Theme> = {
     splat: { fill: 0x7cc6f6, light: 0xffffff },
     ui: { primary: 0xffb7d0, primaryText: '#5a2346', ink: '#4b3f8f', inkNum: 0x4b3f8f, panelDim: 0x2a2450, skyHigh: 0x6a7fdc, skyMid: 0xa9c4ff },
     grade: { saturate: -0.12, brightness: 1.05 },
-    poses: ['neutro', 'maroto', 'rindo', 'cuspir'],
-    sprites: [],
-    cast: { w: 440, h: 376, mouth: [168, 140], godHead: [150, 20], palHead: [300, 150], scale: 0.88 },
+    poses: ['neutro', 'maroto', 'rindo', 'cuspir', 'cochicho', 'falando', 'cuspindo', 'comemorando'],
+    sprites: ALL_SPRITES,
+    cast: { w: 440, h: 389, mouth: [183, 153], godHead: [165, 33], palHead: [314, 163], scale: 0.9 },
   },
 };
 
@@ -93,36 +133,6 @@ export const castKey = (t: ThemeId, p: Pose): string => `cast:${t}:${p}`;
 export const castUrl = (t: ThemeId, p: Pose): string => `themes/${t}/cast-${p}.webp`;
 export const spriteKey = (t: ThemeId, name: string): string => `sprite:${t}:${name}`;
 
-/**
- * Onde entra cada imagem das folhas 3x3 do Grok: o arquivo public/themes/<tema>/<nome>.webp
- * substitui as texturas listadas (no mesmo tamanho). `cause` muda a frase da batida.
- * A ordem é a das folhas pedidas, da esquerda para a direita e de cima para baixo.
- */
-export const SPRITE_SLOTS: Record<string, { keys: string[]; cause?: string }> = {
-  // folha 1: aves e céu
-  'pombo-cima': { keys: ['pombo0'] },
-  'pombo-baixo': { keys: ['pombo1'] },
-  gaivota: { keys: ['gaivota0', 'gaivota1'] },
-  tucano: { keys: ['tucano0', 'tucano1'] },
-  corvo: { keys: ['pardal0', 'pardal1'], cause: 'Bateu num corvo!' },
-  aviao: { keys: ['plane'] },
-  'aviao-helice': { keys: ['teco', 'teco1'] },
-  balao: { keys: ['balao'] },
-  nuvem: { keys: ['cloud'] },
-  // folha 2: prédio e mundos
-  ar: { keys: ['ar'] },
-  vaso: { keys: ['vaso'] },
-  senhora: { keys: ['person0'], cause: 'Bateu na senhora da janela!' },
-  bigode: { keys: ['person1'], cause: 'Bateu no moço de bigode!' },
-  'janela-fechada': { keys: [] },
-  'pedra-musgo': { keys: ['pedra0'] },
-  estalactite: { keys: ['estalactite'] },
-  cristais: { keys: ['cristal'] },
-  'pedra-lava': { keys: ['lava'] },
-};
-export const SHEET_AVES = ['pombo-cima', 'pombo-baixo', 'gaivota', 'tucano', 'corvo', 'aviao', 'aviao-helice', 'balao', 'nuvem'];
-export const SHEET_MUNDO = ['ar', 'vaso', 'senhora', 'bigode', 'janela-fechada', 'pedra-musgo', 'estalactite', 'cristais', 'pedra-lava'];
-
 /** Frase da batida trocada pelo tema atual, se houver. */
 export function themeCause(tex: string): string | undefined {
   for (const slot of theme().sprites) {
@@ -130,4 +140,25 @@ export function themeCause(tex: string): string | undefined {
     if (s?.cause && s.keys.includes(tex)) return s.cause;
   }
   return undefined;
+}
+
+/** Pessoas que aparecem nas janelas: só as do tema, quando ele tem imagem delas. */
+export function windowPeople(fallback: readonly string[]): string[] {
+  const t = theme();
+  const mine = (['senhora', 'bigode'] as const).filter((n) => t.sprites.includes(n)).flatMap((n) => SPRITE_SLOTS[n].keys);
+  return mine.length ? mine : [...fallback];
+}
+
+/** A pessoa do tema vem com a moldura da janela (fica centrada na janela, não embaixo). */
+export function windowPersonFramed(): boolean {
+  return theme().sprites.includes('senhora') || theme().sprites.includes('bigode');
+}
+
+/** Pássaro do tema com uma imagem só para as duas batidas de asa (o jogo simula a batida). */
+export function singleFrameBird(tex: string): boolean {
+  for (const slot of theme().sprites) {
+    const k = SPRITE_SLOTS[slot]?.keys;
+    if (k && k.length === 2 && k[0] === `${tex}0`) return true;
+  }
+  return false;
 }

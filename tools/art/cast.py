@@ -30,53 +30,63 @@ def anchor(im):
     a = np.asarray(im).astype(np.float32)
     h, w = a.shape[:2]
     reg = a[: int(h * 0.3), : int(w * 0.6)]
-    gold = ((reg[..., 0] - reg[..., 2]) > 30) & (reg[..., 3] > 128) & (reg[..., 1] > 90)
+    gold = ((reg[..., 1] - reg[..., 2]) > 55) & ((reg[..., 0] - reg[..., 2]) > 70) & (reg[..., 3] > 128)
     ys, xs = np.nonzero(gold)
     if len(xs) < 20: raise SystemExit('halo não encontrado')
-    return float(xs.mean()), float(np.percentile(ys, 2))
+    top = np.percentile(ys, 1)
+    sel = ys < top + 14  # só o topo do halo, longe da gola e das mãos
+    return float(xs[sel].mean()), float(top)
+
+WHITE = {'anime': 246}  # o anime tem roupas quase brancas encostando na borda
 
 def main():
-    sheet, theme = sys.argv[1], sys.argv[2]
-    names = sys.argv[3:] or ['neutro', 'maroto', 'rindo', 'cuspir']
-    sh = Image.open(sheet).convert('RGB')
-    S = sh.width // 2
-    cells = [clean(cut_full(sh.crop((x, y, x + S, y + S)), gold_rule=False)) for (x, y) in [(0, 0), (S, 0), (0, S), (S, S)]][: len(names)]
+    """Uso: cast.py <tema> <folha.jpg>[:pose,pose,pose,pose] ... (a 1ª folha começa por neutro)."""
+    theme = sys.argv[1]
+    specs = sys.argv[2:]
+    cells, names = [], []
+    for spec in specs:
+        path, _, ns = spec.partition(':')
+        pn = ns.split(',') if ns else ['neutro', 'maroto', 'rindo', 'cuspir']
+        sh = Image.open(path).convert('RGB')
+        S = sh.width // 2
+        for (x, y), n in zip([(0, 0), (S, 0), (0, S), (S, S)], pn):
+            cells.append(clean(cut_full(sh.crop((x, y, x + S, y + S)), gold_rule=False, white=WHITE.get(theme, 236))))
+            names.append(n)
     anchors = [anchor(c) for c in cells]
-    out = f'public/themes/{theme}'
-    meta_path = f'{out}/cast.json'
-    prev = json.load(open(meta_path)) if names[0] != 'neutro' and os.path.exists(meta_path) else None
-    # folhas seguintes alinham pelo halo da primeira e usam a mesma caixa e escala
-    ax, ay = prev['anchor'] if prev else anchors[0]
-    shifted = []
-    for c, (x, y) in zip(cells, anchors):
-        dx, dy = round(ax - x), round(ay - y)
-        shifted.append((c, dx, dy))
-    # caixa comum de tudo o que é visível depois do deslocamento
+    ax, ay = anchors[0]
+    shifted = [(c, round(ax - x), round(ay - y)) for c, (x, y) in zip(cells, anchors)]
     boxes = []
     for c, dx, dy in shifted:
         bb = c.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox()
         boxes.append((bb[0] + dx, bb[1] + dy, bb[2] + dx, bb[3] + dy))
-    if prev:
-        L, T, R, B = prev['box']
-        k = prev['scale']
-        size = (prev['w'], prev['h'])
-    else:
-        L = min(b[0] for b in boxes); T = min(b[1] for b in boxes); R = max(b[2] for b in boxes); B = max(b[3] for b in boxes)
-        W = 440  # largura máxima na tela do jogo
-        k = W / (R - L)
-        size = (W, round((B - T) * k))
+    # a largura vem das poses comuns (braços para cima não encolhem todo mundo); a altura cobre todas
+    base = [b for b, n in zip(boxes, names) if n != 'comemorando']
+    L = min(b[0] for b in base); R = max(b[2] for b in base)
+    T = min(b[1] for b in boxes); B = max(b[3] for b in boxes)
+    W = 440  # largura máxima na tela do jogo
+    k = W / (R - L)
+    size = (W, round((B - T) * k))
+    out = f'public/themes/{theme}'
     os.makedirs(out, exist_ok=True)
+    meta_path = f'{out}/cast.json'
+    old = json.load(open(meta_path)) if os.path.exists(meta_path) else None
     for (c, dx, dy), n in zip(shifted, names):
         canvas = Image.new('RGBA', (R - L, B - T), (0, 0, 0, 0))
         canvas.paste(c, (dx - L, dy - T), c)
         fade_bottom(canvas.resize(size, Image.LANCZOS)).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
-    if not prev:
-        meta = {'w': size[0], 'h': size[1], 'scale': k, 'box': [L, T, R, B], 'anchor': [ax, ay], 'poses': names}
-        json.dump(meta, open(meta_path, 'w'), indent=1)
-    else:
-        prev['poses'] = sorted(set(prev['poses']) | set(names))
-        json.dump(prev, open(meta_path, 'w'), indent=1)
-    print(theme, size, [(dx, dy) for _, dx, dy in shifted])
+    meta = {'w': size[0], 'h': size[1], 'scale': k, 'box': [L, T, R, B], 'anchor': [ax, ay], 'poses': names}
+    json.dump(meta, open(meta_path, 'w'), indent=1)
+    print(theme, size, list(zip(names, [(dx, dy) for _, dx, dy in shifted])))
+    if old:
+        # converte um ponto da imagem antiga para a nova (para boca e cabeças em src/theme.ts)
+        def conv(px, py):
+            sx = px / old['scale'] + old['box'][0]
+            sy = py / old['scale'] + old['box'][1]
+            return round((sx - L) * k), round((sy - T) * k)
+        print('converter pontos antigos com: old_scale', old['scale'], 'old_box', old['box'][:2], '-> new', k, (L, T))
+        for a in sys.stdin.read().split() if not sys.stdin.isatty() else []:
+            x, y = map(float, a.split(','))
+            print(a, '->', conv(x, y))
 
 if __name__ == '__main__':
     main()

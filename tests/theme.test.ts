@@ -13,6 +13,9 @@ describe('temas', () => {
       }
     }
   });
+  it('cada imagem de obstáculo listada no tema existe', () => {
+    for (const id of THEME_IDS) for (const n of THEMES[id].sprites) expect(FILES).toContain(`themes/${id}/${n}.webp`);
+  });
   it('as folhas 3x3 têm 9 encaixes conhecidos', () => {
     for (const sheet of [SHEET_AVES, SHEET_MUNDO]) {
       expect(sheet).toHaveLength(9);

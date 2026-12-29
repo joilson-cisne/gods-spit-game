@@ -3,7 +3,7 @@ import { sound } from '../audio/sound';
 import { DROP_R, GAME_H, GAME_W, LANES, LANE_W, M_PER_PX } from '../config';
 import { DROP_TEX_R } from '../art/textures';
 import { ImageDuo, makeCast, type Actor } from '../art/cast';
-import { theme, themeCause } from '../theme';
+import { singleFrameBird, theme, themeCause, windowPeople, windowPersonFramed } from '../theme';
 import { TEXTURE_CAUSE, VARIANTS } from '../art/art';
 import { worldAt } from '../logic/worlds';
 import { phaseAt } from '../logic/daycycle';
@@ -808,8 +808,12 @@ export class GameScene extends Phaser.Scene {
 
   private armWindow(lane: number, y: number): void {
     const x = laneX(lane);
-    const lit = this.add.image(x, y - 2, 'window-lit').setDepth(4).setAlpha(0);
-    const person = this.add.image(x, y + 6, Phaser.Utils.Array.GetRandom([...VARIANTS.pessoa])).setDepth(4.5).setVisible(false);
+    // com a janela do tema, acender é a mesma janela tingida de luz amarela
+    const lit = this.textures.exists('window-closed')
+      ? this.add.image(x, y + 1, 'window-closed').setTint(0xffe27a).setDepth(4).setAlpha(0)
+      : this.add.image(x, y - 2, 'window-lit').setDepth(4).setAlpha(0);
+    const framed = windowPersonFramed();
+    const person = this.add.image(x, y + (framed ? 1 : 6), Phaser.Utils.Array.GetRandom(windowPeople(VARIANTS.pessoa))).setDepth(4.5).setVisible(false);
     this.windows.push({ lane, y, state: 'escura', timer: 0, lit, person });
   }
 
@@ -848,6 +852,8 @@ export class GameScene extends Phaser.Scene {
       if (o.kind === 'passaro') {
         s.y = o.baseY + Math.sin(o.t * 3) * 6;
         s.setTexture(`${o.tex}${Math.floor(o.t / 0.14) % 2}`);
+        // pássaro do tema com uma imagem só: a batida de asa vira um leve achatar e esticar
+        if (singleFrameBird(o.tex)) s.setScale(1, 1 + Math.sin(o.t * 22) * 0.09);
       } else if (o.kind === 'morcego') {
         s.y = o.baseY + Math.sin(o.t * 5) * 7;
         s.setTexture(`${o.tex}${Math.floor(o.t / 0.1) % 2}`);
@@ -917,7 +923,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (this.phase === 'queda' && w.state === 'pessoa') {
         const x = laneX(w.lane);
-        if (circleRect(this.dropX, this.dropY, this.dropR, x - 24, w.y - 26, 48, 52)) this.finish('janela');
+        if (circleRect(this.dropX, this.dropY, this.dropR, x - 24, w.y - 26, 48, 52)) this.finish('janela', w.person.texture.key);
       }
     }
     this.windows = this.windows.filter((w) => {

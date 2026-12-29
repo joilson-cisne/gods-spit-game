@@ -46,7 +46,7 @@ São três fundos para a mesma queda. Cada um tem o seu ranking.
 
 <p align="center"><img src="docs/media/1-menu.png" width="200" alt="Menu no tema desenho animado"> <img src="docs/media/1b-menu-anime.png" width="200" alt="Menu no tema anime"></p>
 
-O menu tem um botão de tema, guardado no aparelho: **Desenho animado** (padrão) e **Anime**. O tema troca Deus e o anjinho (imagens geradas no Grok, com expressões que mudam durante a fala), o traço e a gota desenhados no código, as cores da interface e, no anime, um tom mais suave no mundo. As imagens ficam em `public/themes/<tema>/`, e `tools/art/README.md` explica como acrescentar novas poses e obstáculos.
+O menu tem um botão de tema, guardado no aparelho: **Desenho animado** (padrão) e **Anime**. O tema troca Deus e o anjinho (imagens geradas no Grok, com 8 poses: cochichando, falando, cuspindo e comemorando entre elas), os principais obstáculos (pombos, gaivota, tucano, corvo, aviões, balão, nuvem, ar-condicionado, vaso, janelas e pessoas nelas, pedra, estalactite, cristal e lava, também do Grok), o traço e a gota desenhados no código, as cores da interface e, no anime, um tom mais suave no mundo. Os outros obstáculos continuam desenhados no código. Cada tema só é baixado quando está em uso. As imagens ficam em `public/themes/<tema>/`, e `tools/art/README.md` explica como acrescentar novas poses e obstáculos.
 
 ## Rodar localmente
 

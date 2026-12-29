@@ -11,6 +11,21 @@ function darker(color: number, f = 0.78): number {
 }
 
 /**
+ * Janela em imagem do tema, quando existe: fica presa à fachada e some com ela.
+ * Devolve false para a fachada desenhar a janela no código.
+ */
+function themedWindow(g: Phaser.GameObjects.Graphics, cx: number, y: number): boolean {
+  const scene = g.scene;
+  if (!scene.textures.exists('window-closed')) return false;
+  const img = scene.add.image(cx, y + 1, 'window-closed').setDepth(g.depth + 0.1);
+  const extras = (g.getData('extras') as Phaser.GameObjects.Image[] | undefined) ?? [];
+  extras.push(img);
+  g.setData('extras', extras);
+  if (extras.length === 1) g.once('destroy', () => extras.forEach((o) => o.destroy()));
+  return true;
+}
+
+/**
  * Fachada de frente entre y0 e y1: uma coluna de prédio por lane, janelas
  * grandes e claras no centro da lane (é nelas que aparecem pessoas).
  */
@@ -39,6 +54,7 @@ export function drawFacade(g: Phaser.GameObjects.Graphics, y0: number, y1: numbe
     for (const y of gridRowsBetween(top + 80, y1 - 40)) {
       g.fillStyle(dark, 1);
       g.fillRect(x + 6, y + 42, LANE_W - 12, 6); // beiral do andar
+      if (themedWindow(g, cx, y)) continue;
       g.fillRect(cx - 30, y - 37, 60, 76);
       g.fillStyle(0xbcd6ee, 1);
       g.fillRect(cx - 26, y - 33, 52, 62);
