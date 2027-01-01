@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { mouthAt, type SpeechPlan, type VoiceId } from '../audio/voice';
+import { type SpeechPlan, type VoiceId } from '../audio/voice';
 import { castKey, theme, type Pose } from '../theme';
 import { CharacterFace, type Expression } from './face';
 
@@ -29,8 +29,10 @@ const GOD_POSE: Record<Expression, Pose> = {
 };
 
 /**
- * Deus e o anjinho na mesma imagem (como vieram do Grok). A imagem troca de pose
- * com um esmaecimento curto, balança nas sílabas e abre a boca se houver a pose "falando".
+ * Deus e o anjinho na mesma imagem (como vieram do Grok). A troca de pose é um corte
+ * seco, como no stop motion (esmaecer duas imagens diferentes deixa um fantasma).
+ * Enquanto Deus fala a linha toda, segura a pose "falando"; o corpo não pula.
+ * Uma faixa de nuvens presa à imagem esconde o corte da base em qualquer tela.
  * A origem do container é a boca de Deus.
  */
 export class ImageDuo {
@@ -61,7 +63,7 @@ export class ImageDuo {
     const oy = -L.mouth[1];
     this.base = scene.add.image(ox, oy, this.key('neutro')).setOrigin(0);
     this.over = scene.add.image(ox, oy, this.key('neutro')).setOrigin(0).setAlpha(0);
-    this.container = scene.add.container(x, y, [this.base, this.over]).setScale(scale);
+    this.container = scene.add.container(x, y, [this.base, this.over, ...cloudSkirt(scene, L.w, L.h, ox, oy)]).setScale(scale);
     const duo = this;
     const dummy = scene.add.container(x, y).setVisible(false);
     this.god = {
@@ -127,26 +129,12 @@ export class ImageDuo {
     this.show(this.wanted(), instant);
   }
 
-  private show(p: Pose, instant: boolean): void {
+  private show(p: Pose, _instant: boolean): void {
     if (p === this.shown) return;
     this.shown = p;
-    const key = this.key(p);
     this.fade?.stop();
-    if (instant) {
-      this.base.setTexture(key);
-      this.over.setAlpha(0);
-      return;
-    }
-    this.over.setTexture(key).setAlpha(0);
-    this.fade = this.scene.tweens.add({
-      targets: this.over,
-      alpha: 1,
-      duration: 110,
-      onComplete: () => {
-        this.base.setTexture(key);
-        this.over.setAlpha(0);
-      },
-    });
+    this.base.setTexture(this.key(p));
+    this.over.setAlpha(0);
   }
 
   private speak(who: VoiceId, plan: SpeechPlan): void {
@@ -157,29 +145,36 @@ export class ImageDuo {
 
   private stop(): void {
     this.plan = null;
-    this.base.setY(-this.t.cast.mouth[1]).setScale(1);
-    this.over.setY(-this.t.cast.mouth[1]).setScale(1);
+    this.show(this.wanted(), true);
   }
 
   update(dt: number): void {
-    let open = 0;
     if (this.plan) {
       this.planT += dt;
-      if (this.planT > this.plan.duration + 0.1) this.plan = null;
-      else open = mouthAt(this.plan, this.planT).open;
+      if (this.planT > this.plan.duration + 0.15) this.plan = null;
     }
-    // Deus fala: abre a boca se houver a pose; o anjinho fala: só o balanço
+    // Deus falando segura a boca aberta pela linha inteira; sem trocar a cada sílaba
     const base = this.wanted();
-    if (this.speaker === 'deus' && this.has('falando') && (base === 'neutro' || base === 'maroto') && this.plan) {
-      const p: Pose = open > 0.4 ? 'falando' : base;
-      if (p !== this.shown) this.show(p, true);
-    } else if (base !== this.shown && !this.fade?.isPlaying()) this.show(base, false);
-    const bob = open * (this.speaker === 'deus' ? 4 : 2.5);
-    const y = -this.t.cast.mouth[1] - bob;
-    const sy = 1 + open * 0.012;
-    this.base.setY(y).setScale(1, sy);
-    this.over.setY(y).setScale(1, sy);
+    const talking = this.plan && this.speaker === 'deus' && this.has('falando') && (base === 'neutro' || base === 'maroto');
+    const p: Pose = talking ? 'falando' : base;
+    if (p !== this.shown) this.show(p, true);
   }
+}
+
+/** Nuvens do tema na frente da base da imagem, para o corte reto nunca aparecer. */
+function cloudSkirt(scene: Phaser.Scene, w: number, h: number, ox: number, oy: number): Phaser.GameObjects.Image[] {
+  if (!scene.textures.exists('cloud')) return [];
+  const src = scene.textures.get('cloud').getSourceImage() as { width: number; height: number };
+  const n = 5;
+  const cw = (w * 1.25) / (n - 1);
+  const sc = (cw * 1.5) / src.width;
+  const out: Phaser.GameObjects.Image[] = [];
+  for (let i = 0; i < n; i++) {
+    const cx = ox - w * 0.125 + i * cw;
+    const cy = oy + h - 14 + (i % 2) * 14 + src.height * sc * 0.1;
+    out.push(scene.add.image(cx, cy, 'cloud').setScale(sc * (i % 2 ? 1.08 : 1)).setFlipX(i % 2 === 1));
+  }
+  return out;
 }
 
 /** Personagens do tema atual; sem as imagens, volta aos desenhos feitos no código. */

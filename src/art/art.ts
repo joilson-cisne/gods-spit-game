@@ -58,6 +58,8 @@ export function makeArtTextures(scene: Phaser.Scene): void {
 
   // ---------- gota ----------
   const dropPath = 'M32 4 C40 18 60 28 60 46 C60 62 47 72 32 72 C17 72 4 62 4 46 C4 28 24 18 32 4 Z';
+  // borda branca por fora: a gota azul não some nas janelas azuis nem no céu
+  strokePath(g, dropPath, D.lineW + 6, 0xffffff, 0.95, true);
   fillPath(g, dropPath, D.fill);
   glow(g, 36, 54, 26, 20, D.shade, 0.55, 7); // sombra embaixo
   glow(g, 25, 38, 20, 24, D.light, 0.7, 7); // luz em cima

@@ -3,8 +3,9 @@ import { sound } from '../audio/sound';
 import { DROP_R, GAME_H, GAME_W, LANES, LANE_W, M_PER_PX } from '../config';
 import { DROP_TEX_R } from '../art/textures';
 import { ImageDuo, makeCast, type Actor } from '../art/cast';
-import { singleFrameBird, theme, themeCause, windowPeople, windowPersonFramed } from '../theme';
+import { birdFrames, theme, themeCause, windowPeople, windowPersonFramed } from '../theme';
 import { TEXTURE_CAUSE, VARIANTS } from '../art/art';
+import { themedVariants } from '../art/themeTextures';
 import { worldAt } from '../logic/worlds';
 import { phaseAt } from '../logic/daycycle';
 import { gridRowAtOrBelow } from '../logic/city';
@@ -770,7 +771,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnStatic(kind: StaticKind, lane: number, y: number): void {
-    const list = (VARIANTS as Record<string, readonly string[]>)[kind] ?? [STATIC_TEX[kind]];
+    const list = themedVariants((VARIANTS as Record<string, readonly string[]>)[kind] ?? [STATIC_TEX[kind]], kind === 'lava');
     const tex = Phaser.Utils.Array.GetRandom(list as string[]);
     const sprite = this.add.image(laneX(lane), y, tex).setDepth(kind === 'balao' ? 15 : 6);
     if (kind === 'pedra' || tex === 'obsidiana') sprite.setFlipX(Math.random() < 0.5);
@@ -797,13 +798,13 @@ export class GameScene extends Phaser.Scene {
 
   /** Sorteia qual pássaro, morcego ou avião aparece, conforme o modo e a região. */
   private crosserTexture(kind: CrossKind, y: number): string {
-    if (kind === 'aviao') return Phaser.Utils.Array.GetRandom([...VARIANTS.aviao]);
+    if (kind === 'aviao') return Phaser.Utils.Array.GetRandom(themedVariants(VARIANTS.aviao));
     if (kind === 'morcego') return Phaser.Utils.Array.GetRandom([...VARIANTS.morcego]);
     const m = y * M_PER_PX;
     let list: readonly string[] = VARIANTS.passaroCeu;
     if (this.mode.id === 'predio') list = VARIANTS.passaroPredio;
     else if (this.mode.id === 'mundos' && worldAt(m).id === 'cidade') list = VARIANTS.passaroCidade;
-    return Phaser.Utils.Array.GetRandom([...list]);
+    return Phaser.Utils.Array.GetRandom(themedVariants(list));
   }
 
   private armWindow(lane: number, y: number): void {
@@ -850,10 +851,15 @@ export class GameScene extends Phaser.Scene {
       const s = o.sprite;
       s.x += o.vx * dt;
       if (o.kind === 'passaro') {
-        s.y = o.baseY + Math.sin(o.t * 3) * 6;
-        s.setTexture(`${o.tex}${Math.floor(o.t / 0.14) % 2}`);
-        // pássaro do tema com uma imagem só: a batida de asa vira um leve achatar e esticar
-        if (singleFrameBird(o.tex)) s.setScale(1, 1 + Math.sin(o.t * 22) * 0.09);
+        const frames = birdFrames(o.tex);
+        if (frames === 0) {
+          // pássaro do tema sem quadros de asa: plana, subindo e descendo devagar
+          s.y = o.baseY + Math.sin(o.t * 4) * 7;
+          s.setAngle(Math.sin(o.t * 4 + 0.8) * 5 * (o.vx < 0 ? -1 : 1));
+        } else {
+          s.y = o.baseY + Math.sin(o.t * 3) * 6;
+          s.setTexture(`${o.tex}${Math.floor(o.t / (frames > 2 ? 0.08 : 0.14)) % frames}`);
+        }
       } else if (o.kind === 'morcego') {
         s.y = o.baseY + Math.sin(o.t * 5) * 7;
         s.setTexture(`${o.tex}${Math.floor(o.t / 0.1) % 2}`);

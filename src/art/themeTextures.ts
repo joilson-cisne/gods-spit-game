@@ -23,7 +23,20 @@ let generated: string[] = [];
  * tem em imagem. A imagem entra no mesmo tamanho da textura desenhada, para a
  * colisão continuar igual.
  */
+/** Texturas que vieram de imagem do tema atual (não do desenho no código). */
+const themedKeys = new Set<string>();
+
+/**
+ * Tira da lista os desenhos do código quando o tema tem imagem para pelo menos dois
+ * deles (ou quando `force`), para não misturar traços diferentes na mesma tela.
+ */
+export function themedVariants(list: readonly string[], force = false): string[] {
+  const own = list.filter((k) => themedKeys.has(k));
+  return own.length >= 2 || (force && own.length > 0) ? own : [...list];
+}
+
 export function buildThemeTextures(scene: Phaser.Scene): void {
+  themedKeys.clear();
   // na troca de tema, apaga as texturas feitas aqui para desenhar de novo do zero
   for (const k of generated) if (scene.textures.exists(k)) scene.textures.remove(k);
   const before = new Set(scene.textures.getTextureKeys());
@@ -34,7 +47,10 @@ export function buildThemeTextures(scene: Phaser.Scene): void {
     const sk = spriteKey(t.id, slot);
     const def = SPRITE_SLOTS[slot];
     if (!def || !scene.textures.exists(sk)) continue;
-    for (const name of def.keys) replaceTexture(scene, name, sk, def.size);
+    for (const name of def.keys) {
+      replaceTexture(scene, name, sk, def.size);
+      themedKeys.add(name);
+    }
   }
   generated = scene.textures.getTextureKeys().filter((k) => !before.has(k) || generated.includes(k));
 }

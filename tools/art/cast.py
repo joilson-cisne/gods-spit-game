@@ -1,6 +1,6 @@
-"""Recorta uma folha 2x2 do Grok, alinha as poses pelo halo e salva WebP com transparência.
+"""Recorta folhas 2x2 do Grok, alinha as poses pelo halo e salva WebP com transparência.
 
-Uso: python3 tools/art/cast.py <folha.jpg> <tema> [nomes das poses na ordem da folha]
+Uso: python3 tools/art/cast.py <tema> <folha1.jpg> [folha2.jpg:pose,pose,pose,pose ...]
 Saída: public/themes/<tema>/cast-<pose>.webp e cast.json com o tamanho comum.
 """
 import json, os, sys
@@ -24,6 +24,18 @@ def fade_bottom(im, frac=0.12):
     h = a.shape[0]; n = int(h * frac)
     ramp = np.ones(h); ramp[h - n:] = np.linspace(1, 0, n) ** 1.4
     a[..., 3] *= ramp[:, None]
+    return Image.fromarray(a.astype(np.uint8), 'RGBA')
+
+def fade_edges(im, n=22):
+    # lados em que o desenho encosta na borda (corte da folha ou da caixa) somem aos poucos,
+    # para não aparecer uma linha reta
+    a = np.asarray(im).astype(np.float32)
+    h, w = a.shape[:2]
+    al = a[..., 3]
+    r = np.linspace(0, 1, n) ** 1.2
+    if (al[:, :2] > 40).sum() > 4: al[:, :n] *= r[None, :]
+    if (al[:, -2:] > 40).sum() > 4: al[:, -n:] *= r[::-1][None, :]
+    if (al[:2] > 40).sum() > 4: al[:n] *= r[:, None][: n]
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
 def anchor(im):
@@ -73,7 +85,7 @@ def main():
     for (c, dx, dy), n in zip(shifted, names):
         canvas = Image.new('RGBA', (R - L, B - T), (0, 0, 0, 0))
         canvas.paste(c, (dx - L, dy - T), c)
-        fade_bottom(canvas.resize(size, Image.LANCZOS)).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
+        fade_edges(fade_bottom(canvas.resize(size, Image.LANCZOS))).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
     meta = {'w': size[0], 'h': size[1], 'scale': k, 'box': [L, T, R, B], 'anchor': [ax, ay], 'poses': names}
     json.dump(meta, open(meta_path, 'w'), indent=1)
     print(theme, size, list(zip(names, [(dx, dy) for _, dx, dy in shifted])))

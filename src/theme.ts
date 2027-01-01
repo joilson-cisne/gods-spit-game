@@ -155,10 +155,16 @@ export function windowPersonFramed(): boolean {
 }
 
 /** Pássaro do tema com uma imagem só para as duas batidas de asa (o jogo simula a batida). */
-export function singleFrameBird(tex: string): boolean {
+/**
+ * Quantos quadros de asa o pássaro tem: 0 = imagem do tema sem ciclo de asa (ele plana),
+ * 2 = desenho do código, 4 = ciclo do tema (cima, meio, baixo, subindo).
+ */
+export function birdFrames(tex: string): number {
   for (const slot of theme().sprites) {
     const k = SPRITE_SLOTS[slot]?.keys;
-    if (k && k.length === 2 && k[0] === `${tex}0`) return true;
+    if (!k || !k.some((x) => x.startsWith(tex) && /\d$/.test(x) && x.slice(0, -1) === tex)) continue;
+    const n = theme().sprites.filter((sl) => SPRITE_SLOTS[sl]?.keys.some((x) => x.slice(0, -1) === tex && /\d$/.test(x))).length;
+    return n >= 4 ? 4 : 0;
   }
-  return false;
+  return 2;
 }
