@@ -26,7 +26,7 @@ def fade_bottom(im, frac=0.12):
     a[..., 3] *= ramp[:, None]
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
-def fade_edges(im, n=22):
+def fade_edges(im, n=22, bottom=False):
     # lados em que o desenho encosta na borda (corte da folha ou da caixa) somem aos poucos,
     # para não aparecer uma linha reta
     a = np.asarray(im).astype(np.float32)
@@ -36,6 +36,8 @@ def fade_edges(im, n=22):
     if (al[:, :2] > 40).sum() > 4: al[:, :n] *= r[None, :]
     if (al[:, -2:] > 40).sum() > 4: al[:, -n:] *= r[::-1][None, :]
     if (al[:2] > 40).sum() > 4: al[:n] *= r[:, None][: n]
+    # a base não some: no jogo, nuvens opacas cobrem o corte (corpo transparente parece defeito)
+    if bottom and (al[-2:] > 40).sum() > 4: al[-n:] *= r[::-1][:, None]
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
 def anchor(im):
@@ -85,7 +87,7 @@ def main():
     for (c, dx, dy), n in zip(shifted, names):
         canvas = Image.new('RGBA', (R - L, B - T), (0, 0, 0, 0))
         canvas.paste(c, (dx - L, dy - T), c)
-        fade_edges(fade_bottom(canvas.resize(size, Image.LANCZOS))).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
+        fade_edges(canvas.resize(size, Image.LANCZOS), bottom=False).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
     meta = {'w': size[0], 'h': size[1], 'scale': k, 'box': [L, T, R, B], 'anchor': [ax, ay], 'poses': names}
     json.dump(meta, open(meta_path, 'w'), indent=1)
     print(theme, size, list(zip(names, [(dx, dy) for _, dx, dy in shifted])))

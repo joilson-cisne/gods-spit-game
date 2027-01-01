@@ -161,19 +161,25 @@ export class ImageDuo {
   }
 }
 
-/** Nuvens do tema na frente da base da imagem, para o corte reto nunca aparecer. */
+/**
+ * Nuvens opacas do tema na frente da base da imagem, em duas fileiras que se sobrepõem,
+ * para o corte reto da base nunca aparecer (nem entre os gomos das nuvens).
+ */
 function cloudSkirt(scene: Phaser.Scene, w: number, h: number, ox: number, oy: number): Phaser.GameObjects.Image[] {
   if (!scene.textures.exists('cloud')) return [];
   const src = scene.textures.get('cloud').getSourceImage() as { width: number; height: number };
-  const n = 5;
-  const cw = (w * 1.25) / (n - 1);
-  const sc = (cw * 1.5) / src.width;
   const out: Phaser.GameObjects.Image[] = [];
-  for (let i = 0; i < n; i++) {
-    const cx = ox - w * 0.125 + i * cw;
-    const cy = oy + h - 14 + (i % 2) * 14 + src.height * sc * 0.1;
-    out.push(scene.add.image(cx, cy, 'cloud').setScale(sc * (i % 2 ? 1.08 : 1)).setFlipX(i % 2 === 1));
-  }
+  const row = (n: number, span: number, widthK: number, dy: number, shift: number) => {
+    const cw = span / (n - 1);
+    const sc = (cw * widthK) / src.width;
+    for (let i = 0; i < n; i++) {
+      const x = ox + (w - span) / 2 + shift + i * cw;
+      const y = oy + h + dy + (i % 2) * 8;
+      out.push(scene.add.image(x, y, 'cloud').setScale(sc).setFlipX(i % 2 === 1));
+    }
+  };
+  row(7, w * 1.2, 1.9, -44, 0); // fileira de trás: cobre a linha da base
+  row(6, w * 1.2, 2.1, -4, (w * 1.2) / 12); // fileira da frente, nos vãos da de trás
   return out;
 }
 

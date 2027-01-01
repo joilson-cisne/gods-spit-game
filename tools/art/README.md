@@ -8,8 +8,8 @@ das folhas do Grok e salvam WebP com transparência (precisa de Python com Pillo
   `python3 tools/art/cast.py desenho folha1.jpg folha2.jpg:cochicho,falando,cuspindo,comemorando`
   Acrescente os nomes novos em `poses` do tema em `src/theme.ts` e copie para lá o tamanho
   e os pontos (boca, cabeças) que o script imprime. As poses são alinhadas pelo topo do halo
-  de Deus, para o personagem não pular ao trocar; a base e os lados que encostam na borda
-  somem aos poucos, e no jogo uma faixa de nuvens cobre a base.
+  de Deus, para o personagem não pular ao trocar; os lados e o topo que encostam na borda
+  somem aos poucos, e no jogo duas fileiras de nuvens opacas cobrem a base.
   No anime, rode depois `python3 tools/art/fix_anime_cochicho.py` para cobrir a mancha da manga.
 - Obstáculos (folha 3x3): `python3 tools/art/sheet.py folha.jpg desenho aves` ou `... mundo`.
   A ordem esperada dos quadros está em `SPRITE_SLOTS` (`src/theme.ts`). Depois, acrescente
