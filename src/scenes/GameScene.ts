@@ -1089,7 +1089,11 @@ export class GameScene extends Phaser.Scene {
       // a imagem inteira, pequena, no topo acima do painel
       const s = theme().cast.scale * 0.34;
       const to = ImageDuo.placeTop(GAME_W / 2, 6, s);
-      this.tweens.add({ targets: god.container, x: to.x, y: to.y, scale: s, alpha: 1, duration: 450, ease: 'Sine.InOut' });
+      const duo = this.endDuo;
+      this.tweens.add({ targets: god.container, x: to.x, y: to.y, scale: s, alpha: 1, duration: 450, ease: 'Sine.InOut', onComplete: () => {
+        // já pequena: troca por cópias reduzidas, para não serrilhar
+        duo.setSmall(true);
+      } });
       this.time.delayedCall(500, () => this.tweens.add({ targets: god.container, y: to.y - 5, duration: 170, yoyo: true, repeat: -1 }));
     } else {
       this.tweens.add({ targets: god.container, x: GAME_W / 2 - 40, y: 96, scale: 0.42, alpha: 1, duration: 450, ease: 'Sine.InOut' });

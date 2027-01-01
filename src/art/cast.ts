@@ -51,6 +51,9 @@ export class ImageDuo {
   private speaker: VoiceId = 'deus';
   private fade?: Phaser.Tweens.Tween;
   private readonly t = theme();
+  private skirt: { img: Phaser.GameObjects.Image; s: number }[] = [];
+  /** Usa cópias reduzidas das imagens (placar): sem serrilhado na redução grande. */
+  private small = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -63,7 +66,9 @@ export class ImageDuo {
     const oy = -L.mouth[1];
     this.base = scene.add.image(ox, oy, this.key('neutro')).setOrigin(0);
     this.over = scene.add.image(ox, oy, this.key('neutro')).setOrigin(0).setAlpha(0);
-    this.container = scene.add.container(x, y, [this.base, this.over, ...cloudSkirt(scene, L.w, L.h, ox, oy)]).setScale(scale);
+    const skirt = cloudSkirt(scene, L.w, L.h, ox, oy);
+    this.skirt = skirt.map((img) => ({ img, s: img.scaleX }));
+    this.container = scene.add.container(x, y, [this.base, this.over, ...skirt]).setScale(scale);
     const duo = this;
     const dummy = scene.add.container(x, y).setVisible(false);
     this.god = {
@@ -93,11 +98,25 @@ export class ImageDuo {
   }
 
   private key(p: Pose): string {
-    return castKey(this.t.id, p);
+    const k = castKey(this.t.id, p);
+    return this.small ? smallCopy(this.scene, k) : k;
+  }
+
+  /**
+   * Para mostrar a imagem bem pequena (placar): troca por cópias reduzidas com suavização
+   * e aumenta as imagens na mesma proporção, para o tamanho na tela não mudar.
+   */
+  setSmall(on: boolean): void {
+    if (on === this.small) return;
+    this.small = on;
+    const f = on ? SMALL : 1;
+    this.base.setTexture(this.key(this.shown)).setScale(f);
+    this.over.setTexture(this.key(this.shown)).setScale(f).setAlpha(0);
+    for (const { img, s } of this.skirt) img.setTexture(on ? smallCopy(this.scene, 'cloud') : 'cloud').setScale(s * f);
   }
 
   has(p: Pose): boolean {
-    return this.scene.textures.exists(this.key(p));
+    return this.scene.textures.exists(castKey(this.t.id, p));
   }
 
   /** Posição na tela de um ponto da imagem (cabeça de Deus, do anjinho...). */
@@ -161,6 +180,41 @@ export class ImageDuo {
   }
 }
 
+const SMALL = 3;
+
+/** Cópia da textura reduzida a 1/3, em etapas de metade, com suavização (cache por chave). */
+function smallCopy(scene: Phaser.Scene, key: string): string {
+  const out = `${key}@s-${theme().id}`;
+  if (scene.textures.exists(out)) return out;
+  if (!scene.textures.exists(key)) return key;
+  const src = scene.textures.get(key).getSourceImage() as CanvasImageSource & { width: number; height: number };
+  let cur: CanvasImageSource = src;
+  let w = src.width;
+  let h = src.height;
+  const tw = Math.max(1, Math.round(w / SMALL));
+  const th = Math.max(1, Math.round(h / SMALL));
+  while (w / 2 >= tw) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(w / 2);
+    c.height = Math.round(h / 2);
+    const ctx = c.getContext('2d');
+    if (!ctx) return key;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(cur, 0, 0, c.width, c.height);
+    cur = c;
+    w = c.width;
+    h = c.height;
+  }
+  const ct = scene.textures.createCanvas(out, tw, th);
+  if (!ct) return key;
+  ct.context.imageSmoothingEnabled = true;
+  ct.context.imageSmoothingQuality = 'high';
+  ct.context.drawImage(cur, 0, 0, tw, th);
+  ct.refresh();
+  return out;
+}
+
 /**
  * Nuvens opacas do tema na frente da base da imagem, em duas fileiras que se sobrepõem,
  * para o corte reto da base nunca aparecer (nem entre os gomos das nuvens).
@@ -180,6 +234,10 @@ function cloudSkirt(scene: Phaser.Scene, w: number, h: number, ox: number, oy: n
   };
   row(7, w * 1.2, 1.9, -44, 0); // fileira de trás: cobre a linha da base
   row(6, w * 1.2, 2.1, -4, (w * 1.2) / 12); // fileira da frente, nos vãos da de trás
+  // nuvem mais alta à esquerda: cobre o ombro que a folha do Grok corta em algumas poses
+  const sc = (w * 0.42) / src.width;
+  out.unshift(scene.add.image(ox + w * 0.02, oy + h * 0.78, 'cloud').setScale(sc));
+  out.push(scene.add.image(ox - w * 0.03, oy + h * 0.86, 'cloud').setScale(sc * 1.1).setFlipX(true));
   return out;
 }
 

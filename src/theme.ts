@@ -102,7 +102,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     ui: { primary: 0xffd23b, primaryText: '#3a2a00', ink: '#1d3b8f', inkNum: 0x1d3b8f, panelDim: 0x0e1a3d, skyHigh: 0x1d3b8f, skyMid: 0x4a90e2 },
     poses: ['neutro', 'maroto', 'rindo', 'cuspir', 'cochicho', 'falando', 'cuspindo', 'comemorando'],
     sprites: ALL_SPRITES,
-    cast: { w: 440, h: 387, mouth: [214, 157], godHead: [209, 44], palHead: [336, 185], scale: 1 },
+    cast: { w: 454, h: 387, mouth: [214, 157], godHead: [209, 44], palHead: [336, 185], scale: 1 },
   },
   anime: {
     id: 'anime',

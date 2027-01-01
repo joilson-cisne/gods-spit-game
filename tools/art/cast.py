@@ -26,18 +26,13 @@ def fade_bottom(im, frac=0.12):
     a[..., 3] *= ramp[:, None]
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
-def fade_edges(im, n=22, bottom=False):
-    # lados em que o desenho encosta na borda (corte da folha ou da caixa) somem aos poucos,
-    # para não aparecer uma linha reta
+def fade_edges(im, n=10):
+    # pontas de dedos que a folha do Grok corta no topo somem em poucos pixels;
+    # os lados não somem (no jogo, nuvens cobrem o ombro cortado pela folha)
     a = np.asarray(im).astype(np.float32)
-    h, w = a.shape[:2]
     al = a[..., 3]
     r = np.linspace(0, 1, n) ** 1.2
-    if (al[:, :2] > 40).sum() > 4: al[:, :n] *= r[None, :]
-    if (al[:, -2:] > 40).sum() > 4: al[:, -n:] *= r[::-1][None, :]
-    if (al[:2] > 40).sum() > 4: al[:n] *= r[:, None][: n]
-    # a base não some: no jogo, nuvens opacas cobrem o corte (corpo transparente parece defeito)
-    if bottom and (al[-2:] > 40).sum() > 4: al[-n:] *= r[::-1][:, None]
+    if (al[:2] > 40).sum() > 4: al[:n] *= r[:, None]
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
 def anchor(im):
@@ -75,11 +70,11 @@ def main():
         boxes.append((bb[0] + dx, bb[1] + dy, bb[2] + dx, bb[3] + dy))
     # a largura vem das poses comuns (braços para cima não encolhem todo mundo); a altura cobre todas
     base = [b for b, n in zip(boxes, names) if n != 'comemorando']
-    L = min(b[0] for b in base); R = max(b[2] for b in base)
+    k = 440 / (max(b[2] for b in base) - min(b[0] for b in base))  # 440 px para as poses comuns
+    # a tela cobre todas as poses (braços e asas da comemoração não são cortados)
+    L = min(b[0] for b in boxes); R = max(b[2] for b in boxes)
     T = min(b[1] for b in boxes); B = max(b[3] for b in boxes)
-    W = 440  # largura máxima na tela do jogo
-    k = W / (R - L)
-    size = (W, round((B - T) * k))
+    size = (round((R - L) * k), round((B - T) * k))
     out = f'public/themes/{theme}'
     os.makedirs(out, exist_ok=True)
     meta_path = f'{out}/cast.json'
@@ -87,7 +82,7 @@ def main():
     for (c, dx, dy), n in zip(shifted, names):
         canvas = Image.new('RGBA', (R - L, B - T), (0, 0, 0, 0))
         canvas.paste(c, (dx - L, dy - T), c)
-        fade_edges(canvas.resize(size, Image.LANCZOS), bottom=False).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
+        fade_edges(canvas.resize(size, Image.LANCZOS)).save(f'{out}/cast-{n}.webp', 'WEBP', quality=86, method=6)
     meta = {'w': size[0], 'h': size[1], 'scale': k, 'box': [L, T, R, B], 'anchor': [ax, ay], 'poses': names}
     json.dump(meta, open(meta_path, 'w'), indent=1)
     print(theme, size, list(zip(names, [(dx, dy) for _, dx, dy in shifted])))
